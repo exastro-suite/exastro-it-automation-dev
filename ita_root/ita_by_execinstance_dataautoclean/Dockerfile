@@ -31,6 +31,9 @@ ENV GIT_DISCOVERY_ACROSS_FILESYSTEM=1
 ENV SERVICE_NAME=ita-by-execinstance-dataautoclean
 ENV DELETE_BATCH_SIZE=1000
 
+# T_AI_ATTACHMENT_FILEの有効期限日数
+ENV EXPIRE_DAYS_T_AI_ATTACHMENT_FILE 1
+
 # ハングアップ監視用ファイル
 ENV FILE_PATH_LIVENESS=/tmp/liveness
 
@@ -53,6 +56,11 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 &&  poetry config virtualenvs.create false \
 &&  groupadd $GROUPNAME \
 &&  useradd -m -s /bin/bash -g $GROUPNAME $USERNAME
+
+# Update the OS CA store (ca-certificates)
+RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    dnf update -y ca-certificates
+RUN update-ca-trust extract
 
 WORKDIR $APP_PATH
 

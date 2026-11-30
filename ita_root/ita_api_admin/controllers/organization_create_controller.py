@@ -201,7 +201,7 @@ def organization_create(body, organization_id):
         # make gitlab user and token value
         if (os.environ.get('GITLAB_HOST') is not None) and (len(os.environ.get('GITLAB_HOST')) > 0):
             try:
-                gitlab_agent = GitLabAgent()
+                gitlab_agent = GitLabAgent(root_mode=True)
                 res = gitlab_agent.create_user(org_db_name)
             except Exception as e:
                 t = traceback.format_exc()
@@ -314,7 +314,7 @@ def organization_delete(organization_id):  # noqa: E501
         # delete gitlab user and projects
         if (os.environ.get('GITLAB_HOST') is not None) and (len(os.environ.get('GITLAB_HOST')) > 0):
             try:
-                gitlab_agent = GitLabAgent()
+                gitlab_agent = GitLabAgent(root_mode=True)
                 user_list = gitlab_agent.get_user_by_username(connect_info['GITLAB_USER'])
                 for user in user_list:
                     gitlab_user_id = user['id']
@@ -532,7 +532,7 @@ def organization_update(organization_id, body=None):  # noqa: E501
             "terraform_cli": [['terraform_cli.sql', 'terraform_cli_master.sql']],
             "ci_cd": [['cicd.sql', 'cicd_master.sql']],
             "oase": [['oase.sql', 'oase_master.sql']],
-            "ai_assistant": []
+            "ai_assistant": [['ai_assistant.sql', 'ai_assistant_master.sql']]
         }
 
         # アンインストール時に利用するSQLファイル名の一覧
@@ -541,7 +541,7 @@ def organization_update(organization_id, body=None):  # noqa: E501
             "terraform_cli": [['terraform_cli.drop.sql', 'terraform_cli_master.delete.sql']],
             "ci_cd": [['cicd.drop.sql', 'cicd_master.delete.sql']],
             "oase": [['oase.drop.sql', 'oase_master.delete.sql']],
-            "ai_assistant": []
+            "ai_assistant": [['ai_assistant.drop.sql', 'ai_assistant_master.delete.sql']]
         }
 
         # アンインストール時に利用する削除対象ディレクトリのパスの一覧
