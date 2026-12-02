@@ -87,7 +87,24 @@ menu_name_rest actually needs to be accessible depends on the value of
     check_operation_status_ansible_role (the keys of the `target` dict in
     that same function, lines 72-80), so the @tool decorator's required_menu
     lists these three instead.
+
+get-driver-statusの応答は、下流のITA本体APIが返すresult.data.execution_list.file
+配下のBASE64本体(populated_data/result_data以外のFileUploadColumn。例:
+ansible_cfg・collection_log)を、そのままLLMに渡さずテキストへデコードしてから
+返す(_detext_execution_list_file_fields参照)。menu-filterツールはfile項目を
+fileid化しているが、こちらは中身がテキスト(設定ファイル・ログ)であるため、
+同じ応答内のexec_log/error_logと同様にテキストとして見える形にしている。
+
+The get-driver-status response decodes the raw Base64 still present under
+result.data.execution_list.file (any FileUploadColumn other than
+populated_data/result_data, e.g. ansible_cfg, collection_log) into plain
+text before returning it to the LLM (see _detext_execution_list_file_fields),
+instead of leaving it Base64-encoded. Unlike the menu-filter tool (which
+turns file columns into fileid references), these columns hold text content
+(a config file / a log), so they are exposed as text, consistent with how
+exec_log/error_log are already surfaced in the same response.
 """
+import base64
 import os
 from urllib.parse import quote
 
@@ -337,6 +354,56 @@ def tool_dry_run_driver(arguments: dict, payload: dict) -> dict:
     }
 
 
+def _detext_execution_list_file_fields(result_data: dict) -> None:
+    """
+    get-driver-statusのレスポンス中、execution_list.file配下に残る
+    BASE64本体をテキストに変換する(無害化する)
+
+    ITA本体API("/ita/menu/{menu}/driver/{execution_no}/", driver_controll.py
+    の get_execution_info / terraform_driver の get_execution_info)は、
+    file項目(FileUploadColumn)のうち populated_data・result_data の2件だけを
+    削除しており、残りのfile項目(例: ansible_cfg・collection_log)はBASE64
+    エンコードされた本体のまま返ってくる。これをそのままLLMに渡すと、MCPツールの
+    レスポンスに生のBASE64が載ってしまう(menu-filterツールはfile項目を
+    fileid化してから返しており、この点が異なる)。
+
+    ここで残るfile項目はいずれもテキスト(ansible.cfgやログ)であるため、
+    fileid化はせず、同じレスポンス中の exec_log / error_log と同様に
+    テキストとして見える形(デコード後の文字列)に変換する。デコードできない
+    場合は内容を省略し、生のBASE64を返さないようにする。
+
+    Decode the remaining Base64 file values under execution_list.file in a
+    get-driver-status response into plain text (in place), so raw Base64
+    never reaches the LLM.
+
+    The downstream ITA API only strips out the populated_data/result_data
+    file columns; any other FileUploadColumn (e.g. ansible_cfg,
+    collection_log) still comes back Base64-encoded. Unlike the menu-filter
+    tool (which converts file columns into fileid references), these
+    remaining columns are text content (a config file / a log), so they are
+    decoded to text instead, consistent with how exec_log/error_log are
+    already surfaced as text in the same response. Columns that fail to
+    decode as UTF-8 text have their content omitted rather than left as
+    raw Base64.
+
+    Mutates `result_data` in place.
+    """
+    file_data = (result_data.get("execution_list") or {}).get("file")
+    if not isinstance(file_data, dict):
+        return
+    for col_name, b64_content in file_data.items():
+        if not b64_content:
+            continue
+        try:
+            file_data[col_name] = base64.b64decode(b64_content).decode("utf-8")
+        except Exception as e:
+            g.applogger.info(
+                "get-driver-status: failed to decode file column '{}' as text, "
+                "omitting its content: {}".format(col_name, e)
+            )
+            file_data[col_name] = "(content omitted: not decodable as text)"
+
+
 @tool(
     name="get-driver-status",
     description="Get the status of a driver execution by execution number.",
@@ -426,8 +493,21 @@ def tool_get_driver_status(arguments: dict, payload: dict) -> dict:
         g.applogger.info("Failed to get driver status: {} - {}".format(req.status_code, req.text))
         raise HTTPException("get-driver-status", req)
 
+    result = req.json()
+
+    # result.data.execution_list.file配下に残るBASE64本体をテキスト化する
+    # (populated_data/result_dataはAPI側で既に削除済みだが、ansible_cfgや
+    # collection_logなど他のfile項目はBASE64のまま残っているため)
+    #
+    # Decode any remaining Base64 file content under
+    # result.data.execution_list.file into plain text (populated_data and
+    # result_data are already stripped by the API, but other file columns
+    # such as ansible_cfg / collection_log are not)
+    if isinstance(result, dict) and isinstance(result.get("data"), dict):
+        _detext_execution_list_file_fields(result["data"])
+
     return {
-        "result": req.json(),
+        "result": result,
         "message": "Driver status retrieved successfully.",
         "organization_id": organization_id,
         "workspace_id": workspace_id,
