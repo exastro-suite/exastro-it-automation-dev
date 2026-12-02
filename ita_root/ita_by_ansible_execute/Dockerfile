@@ -18,35 +18,15 @@ ARG APP_PATH=/exastro
 FROM    registry.access.redhat.com/ubi9/ubi-init:9.4 as common_build
 ARG USERNAME
 ARG GROUPNAME
-ARG APP_PATH
-ENV PYTHONPATH=/exastro/
-ENV USER_ID=20101
-ENV EXECUTE_INTERVAL=1
-ENV LANGUAGE=en
-ENV STORAGEPATH=/storage/
-ENV CONTAINER_BASE=docker
-ENV DEFAULT_LOCAL_TMP=/tmp
-ENV DB_CONNECT_TIMEOUT=10
-ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
-ENV DB_CONNECT_RETRY_LIMIT=2
-ENV INTERVAL_GET_MAINTENANCE_MODE=5
-ENV SERVICE_NAME=ita-by-ansible-execute
-# SSL certificate verification of external communication (TRUE/FALSE, default FALSE = no verification)
-ENV ANSIBLE_AAP_SSL_VERIFY_ENABLED=FALSE
-ENV CHILD_PROCESS_RETRY_LIMIT=10
-ENV ANSIBLE_AGENT_NON_COMMUNICATION_DETECTION_TIME=600
-# ハングアップ監視用ファイル
-ENV FILE_PATH_LIVENESS=/tmp/liveness
 
+# 注意: ENVはこのRUNより前に置かないこと。
+#   ITA/platformでcommon_buildのRUNとその時点のENVを一致させ、層を共有するため。
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf install -y \
     gcc \
     langpacks-en \
     wget \
-    zip \
     unzip \
-    openssh-clients \
-    git \
     python3.11 \
     python3.11-devel \
     python3.11-mod_wsgi \
@@ -57,10 +37,20 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 &&  alternatives --set python3 /usr/bin/python3.11 \
 &&  pip3.11 install poetry==1.8.4 \
 &&  poetry config virtualenvs.create false \
-&&  curl -L https://dl.k8s.io/release/v1.36.5/bin/linux/amd64/kubectl -o /usr/local/bin/kubectl \
-&&  chmod +x /usr/local/bin/kubectl \
 &&  groupadd $GROUPNAME \
 &&  useradd -m -s /bin/bash -g $GROUPNAME $USERNAME
+
+ARG APP_PATH
+
+ENV PYTHONPATH=/exastro/
+ENV EXECUTE_INTERVAL=1
+ENV LANGUAGE=en
+ENV STORAGEPATH=/storage/
+ENV DB_CONNECT_TIMEOUT=10
+ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
+ENV DB_CONNECT_RETRY_LIMIT=2
+# ハングアップ監視用ファイル
+ENV FILE_PATH_LIVENESS=/tmp/liveness
 
 # Update the OS CA store (ca-certificates)
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
@@ -69,12 +59,41 @@ RUN update-ca-trust extract
 
 WORKDIR $APP_PATH
 
+#
+# Service specific build (common_build is shared by all backyard services)
+#
+FROM    common_build as service_build
+ARG USERNAME
+ARG GROUPNAME
+ARG APP_PATH
+
+ENV USER_ID=20101
+ENV CONTAINER_BASE=docker
+ENV DEFAULT_LOCAL_TMP=/tmp
+ENV INTERVAL_GET_MAINTENANCE_MODE=5
+ENV SERVICE_NAME=ita-by-ansible-execute
+# SSL certificate verification of external communication (TRUE/FALSE, default FALSE = no verification)
+ENV ANSIBLE_AAP_SSL_VERIFY_ENABLED=FALSE
+ENV CHILD_PROCESS_RETRY_LIMIT=10
+ENV ANSIBLE_AGENT_NON_COMMUNICATION_DETECTION_TIME=600
+
+RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    dnf install -y \
+    git \
+    openssh-clients \
+    zip \
+&&  dnf clean all
+
 COPY ./ita_root/ita_by_ansible_execute/pyproject.toml ./ita_root/ita_by_ansible_execute/poetry.lock $APP_PATH/
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     poetry install --only first_install
 
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     poetry install --without develop_build
+
+RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    curl -L https://dl.k8s.io/release/v1.36.5/bin/linux/amd64/kubectl -o /usr/local/bin/kubectl \
+&&  chmod +x /usr/local/bin/kubectl
 
 COPY ./ita_root/ita_by_ansible_execute/config/centos8.repo /etc/yum.repos.d/centos8.repo
 
@@ -85,7 +104,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 # Build for development
 #   Specify options when creating this image: --target develop_build
 #
-FROM    common_build as develop_build
+FROM    service_build as develop_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
@@ -124,7 +143,7 @@ ENTRYPOINT ["bash", "./backyard/entrypoint.sh"]
 #
 # Build for production
 #
-FROM    common_build
+FROM    service_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH

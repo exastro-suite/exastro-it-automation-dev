@@ -18,23 +18,6 @@ ARG APP_PATH=/exastro
 FROM    registry.access.redhat.com/ubi9/ubi-init:9.4 AS common_build
 ARG USERNAME
 ARG GROUPNAME
-ARG APP_PATH
-ENV PYTHONPATH=/exastro/
-ENV USER_ID=110102
-ENV EXECUTE_INTERVAL=1
-ENV LANGUAGE=en
-ENV STORAGEPATH=/storage/
-ENV DB_CONNECT_TIMEOUT=10
-ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
-ENV DB_CONNECT_RETRY_LIMIT=2
-ENV SERVICE_NAME=ita-by-oase-conclusion
-ENV NOTIFICATION_BUFFER_SIZE=100
-
-ENV EVALUATE_LATENT_INFINITE_LOOP_LIMIT=1000
-ENV MULTIPLE_EVALUATE_LOOP_LIMIT=1000
-ENV REGISTER_ACTION_LIMIT=25
-# ハングアップ監視用ファイル
-ENV FILE_PATH_LIVENESS=/tmp/liveness
 
 # Docker公式のPyPyイメージでは/opt/pypy/binを優先している
 # そうするとpython3コマンドがPyPy固定化してしまう
@@ -116,7 +99,34 @@ RUN set -eux; \
 &&  groupadd "$GROUPNAME" \
 &&  useradd -m -s /bin/bash -g "$GROUPNAME" "$USERNAME"
 
+ARG APP_PATH
+
 WORKDIR $APP_PATH
+
+#
+# Service specific build
+#
+FROM    common_build AS service_build
+ARG USERNAME
+ARG GROUPNAME
+ARG APP_PATH
+
+ENV PYTHONPATH=/exastro/
+ENV USER_ID=110102
+ENV EXECUTE_INTERVAL=1
+ENV LANGUAGE=en
+ENV STORAGEPATH=/storage/
+ENV DB_CONNECT_TIMEOUT=10
+ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
+ENV DB_CONNECT_RETRY_LIMIT=2
+ENV SERVICE_NAME=ita-by-oase-conclusion
+ENV NOTIFICATION_BUFFER_SIZE=100
+
+ENV EVALUATE_LATENT_INFINITE_LOOP_LIMIT=1000
+ENV MULTIPLE_EVALUATE_LOOP_LIMIT=1000
+ENV REGISTER_ACTION_LIMIT=25
+# ハングアップ監視用ファイル
+ENV FILE_PATH_LIVENESS=/tmp/liveness
 
 COPY ./ita_root/ita_by_oase_conclusion/pyproject.toml ./ita_root/ita_by_oase_conclusion/poetry.lock $APP_PATH/
 
@@ -128,7 +138,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 # Build for development
 #   Specify options when creating this image: --target develop_build
 #
-FROM    common_build AS develop_build
+FROM    service_build AS develop_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
@@ -170,7 +180,7 @@ ENTRYPOINT ["bash", "./backyard/entrypoint.sh"]
 #
 # Build for production
 #
-FROM    common_build
+FROM    service_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH

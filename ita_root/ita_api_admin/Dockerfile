@@ -18,22 +18,9 @@ ARG APP_PATH=/exastro
 FROM    registry.access.redhat.com/ubi9/ubi-init:9.4 as common_build
 ARG USERNAME
 ARG GROUPNAME
-ARG APP_PATH
 
-ENV PYTHONPATH=/exastro/
-ENV DEFAULT_LANGUAGE=ja
-ENV STORAGEPATH=/storage/
-ENV LISTEN_PORT             8000
-ENV APACHE_PID_DIR          /var/run_$USERNAME/httpd/pid
-ENV APACHE_SOCKET_DIR       /var/run_$USERNAME/httpd/socket
-ENV APACHE_TIMEOUT          300
-ENV APACHE_USERNAME         $USERNAME
-ENV APACHE_GROUPNAME        $GROUPNAME
-ENV DB_CONNECT_TIMEOUT=10
-ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
-ENV DB_CONNECT_RETRY_LIMIT=2
-ENV SERVICE_NAME=ita-api-admin
-
+# 注意: ENVはこのRUNより前に置かないこと。
+#   ITA/platformでcommon_buildのRUNとその時点のENVを一致させ、層を共有するため。
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf install -y \
     gcc \
@@ -44,8 +31,8 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
     unzip \
     python3.11 \
     python3.11-devel \
-    python3.11-pip \
     python3.11-mod_wsgi \
+    python3.11-pip \
     --exclude=python3.11-setuptools \
 &&  alternatives --install /usr/bin/python3 python3 /usr/bin/python3.9 1000000 \
 &&  alternatives --install /usr/bin/python3 python3 /usr/bin/python3.11 100 \
@@ -56,10 +43,25 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 &&  useradd -m -s /bin/bash -g $GROUPNAME $USERNAME \
 &&  setcap 'cap_net_bind_service=+ep' /usr/sbin/httpd \
 &&  chown $USERNAME:$GROUPNAME /var/log/httpd \
-&&  mkdir -p $APACHE_PID_DIR \
-&&  chown $USERNAME:$GROUPNAME $APACHE_PID_DIR \
-&&  mkdir -p $APACHE_SOCKET_DIR \
-&&  chown $USERNAME:$GROUPNAME $APACHE_SOCKET_DIR
+&&  mkdir -p /var/run_$USERNAME/httpd/pid \
+&&  chown $USERNAME:$GROUPNAME /var/run_$USERNAME/httpd/pid \
+&&  mkdir -p /var/run_$USERNAME/httpd/socket \
+&&  chown $USERNAME:$GROUPNAME /var/run_$USERNAME/httpd/socket
+
+ARG APP_PATH
+
+ENV PYTHONPATH=/exastro/
+ENV DEFAULT_LANGUAGE=ja
+ENV STORAGEPATH=/storage/
+ENV LISTEN_PORT=8000
+ENV APACHE_PID_DIR=/var/run_$USERNAME/httpd/pid
+ENV APACHE_SOCKET_DIR=/var/run_$USERNAME/httpd/socket
+ENV APACHE_TIMEOUT=300
+ENV APACHE_USERNAME=$USERNAME
+ENV APACHE_GROUPNAME=$GROUPNAME
+ENV DB_CONNECT_TIMEOUT=10
+ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
+ENV DB_CONNECT_RETRY_LIMIT=2
 
 # Update the OS CA store (ca-certificates)
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
@@ -67,6 +69,16 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 RUN update-ca-trust extract
 
 WORKDIR $APP_PATH
+
+#
+# Service specific build (common_build is shared by all API services)
+#
+FROM    common_build as service_build
+ARG USERNAME
+ARG GROUPNAME
+ARG APP_PATH
+
+ENV SERVICE_NAME=ita-api-admin
 
 COPY ./ita_root/ita_api_admin/pyproject.toml ./ita_root/ita_api_admin/poetry.lock $APP_PATH/
 
@@ -79,7 +91,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 # Build for development
 #   Specify options when creating this image: --target develop_build
 #
-FROM    common_build as develop_build
+FROM    service_build as develop_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
@@ -122,7 +134,7 @@ CMD ["httpd","-D","FOREGROUND"]
 #
 # Build for production
 #
-FROM    common_build
+FROM    service_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
