@@ -111,7 +111,7 @@ RUN set -eux; \
 			\( -type f -a \( -name '*.pyc' -o -name '*.pyo' \) \) \
 		\) -exec rm -rf '{}' + \
 # end pypy install
-&&  pip3 install poetry==1.8.4 \
+&&  pip3 install poetry==1.8.4 cryptography==50.0.2 \
 &&  poetry config virtualenvs.create false \
 &&  groupadd "$GROUPNAME" \
 &&  useradd -m -s /bin/bash -g "$GROUPNAME" "$USERNAME"
