@@ -18,23 +18,9 @@ ARG APP_PATH=/exastro
 FROM    registry.access.redhat.com/ubi9/ubi-init:9.4 as common_build
 ARG USERNAME
 ARG GROUPNAME
-ARG APP_PATH
-ENV PYTHONPATH="/exastro/"
-ENV USER_ID="30101"
-ENV EXECUTE_INTERVAL=1
-ENV LANGUAGE=en
-ENV STORAGEPATH=/storage/
-ENV DB_CONNECT_TIMEOUT=10
-ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
-ENV DB_CONNECT_RETRY_LIMIT=2
-ENV SERVICE_NAME=ita-by-conductor-synchronize
-# SSL certificate verification of external communication (TRUE/FALSE, default FALSE = no verification)
-ENV ANSIBLE_AAP_SSL_VERIFY_ENABLED=FALSE
-ENV TERRAFORM_SSL_VERIFY_ENABLED=FALSE
-ENV CONDUCTOR_NOTICE_SSL_VERIFY_ENABLED=FALSE
-# ハングアップ監視用ファイル
-ENV FILE_PATH_LIVENESS=/tmp/liveness
 
+# 注意: ENVはこのRUNより前に置かないこと。
+#   ITA/platformでcommon_buildのRUNとその時点のENVを一致させ、層を共有するため。
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf install -y \
     gcc \
@@ -54,12 +40,39 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 &&  groupadd $GROUPNAME \
 &&  useradd -m -s /bin/bash -g $GROUPNAME $USERNAME
 
+ARG APP_PATH
+
+ENV PYTHONPATH=/exastro/
+ENV EXECUTE_INTERVAL=1
+ENV LANGUAGE=en
+ENV STORAGEPATH=/storage/
+ENV DB_CONNECT_TIMEOUT=10
+ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
+ENV DB_CONNECT_RETRY_LIMIT=2
+# ハングアップ監視用ファイル
+ENV FILE_PATH_LIVENESS=/tmp/liveness
+
 # Update the OS CA store (ca-certificates)
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf update -y ca-certificates
 RUN update-ca-trust extract
 
 WORKDIR $APP_PATH
+
+#
+# Service specific build (common_build is shared by all backyard services)
+#
+FROM    common_build as service_build
+ARG USERNAME
+ARG GROUPNAME
+ARG APP_PATH
+
+ENV USER_ID="30101"
+ENV SERVICE_NAME=ita-by-conductor-synchronize
+# SSL certificate verification of external communication (TRUE/FALSE, default FALSE = no verification)
+ENV ANSIBLE_AAP_SSL_VERIFY_ENABLED=FALSE
+ENV TERRAFORM_SSL_VERIFY_ENABLED=FALSE
+ENV CONDUCTOR_NOTICE_SSL_VERIFY_ENABLED=FALSE
 
 COPY ./ita_root/ita_by_conductor_synchronize/pyproject.toml ./ita_root/ita_by_conductor_synchronize/poetry.lock $APP_PATH/
 
@@ -73,7 +86,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 # Build for development
 #   Specify options when creating this image: --target develop_build
 #
-FROM    common_build as develop_build
+FROM    service_build as develop_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
@@ -114,7 +127,7 @@ ENTRYPOINT ["bash", "./backyard/entrypoint.sh"]
 #
 # Build for production
 #
-FROM    common_build
+FROM    service_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
