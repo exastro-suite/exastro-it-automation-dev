@@ -7,7 +7,7 @@ readme = "README.md"
 
 [tool.poetry.dependencies]
 python = "^3.11"
-flask = "^2.0.0"
+flask = "^3.0.0"
 pymysql = ">=0.0.0"
 python-dotenv = ">=0.0.0"
 setuptools = ">=0.0.0"
