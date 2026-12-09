@@ -107,7 +107,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
     diffutils \
     bind-utils \
     iputils \
-    terraform \
+    terraform-1.17.3 \
     docker-ce-cli \
     jq \
 &&  usermod -G wheel $USERNAME \
@@ -136,6 +136,7 @@ ENTRYPOINT ["bash", "./backyard/entrypoint.sh"]
 # Build for production
 #
 FROM    service_build
+ARG TERRAFORM_VERSION=1.17.3
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
@@ -145,7 +146,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf install -y \
-    terraform
+    terraform-${TERRAFORM_VERSION}
 
 USER $USERNAME
 WORKDIR $APP_PATH
