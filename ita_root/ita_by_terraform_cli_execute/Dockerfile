@@ -136,7 +136,6 @@ ENTRYPOINT ["bash", "./backyard/entrypoint.sh"]
 # Build for production
 #
 FROM    service_build
-ARG TERRAFORM_VERSION=1.17.3
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
@@ -146,7 +145,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf install -y \
-    terraform-${TERRAFORM_VERSION}
+    terraform-1.17.3
 
 USER $USERNAME
 WORKDIR $APP_PATH
