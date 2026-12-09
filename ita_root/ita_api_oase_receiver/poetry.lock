@@ -2037,7 +2037,7 @@ tests = ["mypy (>=0.500,<2.000)", "pytest-mypy (>=0.10,<1.0)", "pytest-pycodesty
 
 [[package]]
 name = "pytest-env"
-version = "1.9.1"1
+version = "1.9.1"
 description = "Set environment variables for pytest sessions."
 optional = false
 python-versions = ">=3.11"
