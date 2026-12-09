@@ -107,7 +107,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
     diffutils \
     bind-utils \
     iputils \
-    terraform \
+    terraform-1.17.3 \
     docker-ce-cli \
     jq \
 &&  usermod -G wheel $USERNAME \
@@ -145,7 +145,7 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf install -y \
-    terraform
+    terraform-1.17.3
 
 USER $USERNAME
 WORKDIR $APP_PATH
