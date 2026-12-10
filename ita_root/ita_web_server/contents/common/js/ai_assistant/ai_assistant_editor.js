@@ -66,9 +66,12 @@ static get assets() {
         { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_transfer.js'},
         // 画面専用ツール（ツールごとに定義と動作を1ファイルにまとめている）
         { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_choice.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_input.js'},
         { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_display_html.js'},
         { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_download_attachment_file.js'},
         { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_show_conductor_class.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_open_menu.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_set_menu_group_icon.js'},
         // チャット部分
         { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_chat.js'},
         // プラットフォームAPIの一覧表示用Table（会話履歴・学習事項の一覧に使う）
@@ -201,6 +204,8 @@ async open() {
         ae.aa = new AiAssistant( null, { user: ae.user }, {
             promptProfile: AiAssistantEditor.promptProfile,
             tableIdPrefix: AiAssistantEditor.tableIdPrefix,
+            // 編集中の内容が失われるため、画面を移動するツールは使わせない
+            disabledTools: ['open_menu'],
             elements: ae.tabElements(),
             onTabOpen: ( name, callback ) => ae.onTabOpen( name, callback ),
             openTab: ( name ) => ae.openTab( name )

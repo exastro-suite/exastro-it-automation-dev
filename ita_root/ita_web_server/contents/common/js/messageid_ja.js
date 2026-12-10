@@ -1502,6 +1502,7 @@ export function messageid_ja() {
         'FTE14382': 'AIアシスタントを読み込んでいます',
         'FTE14383': 'AIアシスタントを開けませんでした。',
         'FTE14384': '編集中のファイルを添付する',
+        'FTE14385': 'AIアシスタントに相談',
 
         //LLMエディタ(playbook反映)
         'FTE14390': '編集中のファイルに反映',
@@ -1569,6 +1570,25 @@ export function messageid_ja() {
         'FTE14447': '表示位置を固定',
         'FTE14448': 'ドラッグで高さを変更（ダブルクリックで自動調整）',
         'FTE14449': '直前の応答は内部で考えただけで、ユーザーに見える本文（テキスト）もツール呼び出しも出力されていませんでした。考えた内容はユーザーには表示されません。ユーザーへの回答や説明は必ず本文（テキスト）として書き、必要であればツールを呼び出してください。',
+        'FTE14450': function( menu, filtered ){ return `メニュー「${menu}」を開きます。${( filtered )? 'フィルタを設定して検索します。': ''}\n画面が読み込み直されます（会話は引き継がれます）。\n\n移動してよろしいですか？`},
+        // AIアシスタント（入力フォーム ask_user_input）
+        'FTE14451': '送信',
+        'FTE14452': 'フォームに入力して送信するか、下の入力欄に直接ご記入ください。',
+        'FTE14453': '必須',
+        'FTE14454': 'その他（入力）',
+        'FTE14455': '（未入力）',
+        'FTE14456': function( text, json ){ return `ユーザーは入力フォームに次のように回答しました。\n${text}\n\n各項目の値（source: option=候補から選択 / input=入力 / empty=未入力）：\n${json}`},
+        'FTE14457': function( label ){ return `「${label}」を入力してください。`},
+        'FTE14458': '（候補から選択）',
+        'FTE14459': function( answer ){ return `ユーザーは入力フォームを使わず、入力欄に次のように記入しました（フォームの項目以外の内容の場合があります）。\n${answer}`},
+        'FTE14460': function( question, answer, submitted ){ return `直前の質問への回答です。\n質問：${question}\n`
+            + ( submitted ? `回答（入力フォームから送信）：\n${answer}` : `回答：入力フォームを使わず、入力欄に次のように記入しました（フォームの項目以外の内容の場合があります）。\n${answer}`)},
+        'FTE14461': function( count ){ return `${count}項目をフォームで入力`},
+        'FTE14462': function( count ){ return `フォームを使わずに入力（${count}項目）`},
+        // AIアシスタント（メニューグループのアイコン設定 set_menu_group_icon）
+        'FTE14463': 'アイコンの確認',
+        'FTE14464': function( id ){ return `このアイコンをメニューグループ（ID: ${id}）に設定します。\nよろしいですか？`},
+        'FTE14465': '設定する',
 
         //gemini
         'FTE14101': 'API KEY',

@@ -297,14 +297,20 @@ async initMcp() {
 static get uiToolClasses() {
     return [
         AiAssistantToolAskUserChoice,
+        AiAssistantToolAskUserInput,
         AiAssistantToolDisplayHtml,
         AiAssistantToolDownloadAttachmentFile,
-        AiAssistantToolShowConductorClass
+        AiAssistantToolShowConductorClass,
+        AiAssistantToolOpenMenu,
+        AiAssistantToolSetMenuGroupIcon
     ];
 }
 initUiTools() {
     this.uiToolMap = new Map();
+    // 画面によっては使わせないツールがある（option.disabledTools。例：ファイル編集画面では画面移動を使わせない）
+    const disabledTools = Array.isArray( this.option?.disabledTools )? this.option.disabledTools: [];
     for ( const ToolClass of AiAssistantChat.uiToolClasses ) {
+        if ( disabledTools.includes( ToolClass.toolName ) ) continue;
         this.uiToolMap.set( ToolClass.toolName, new ToolClass( this ) );
         // LLMへ渡すツール一覧に加える（MCPのツールと同じ形式で登録する）
         this.mcp.tools.push( ToolClass.definition );
@@ -323,10 +329,20 @@ uiTool( name ) {
 */
 // 画面専用ツールの処理は各ツールのファイル（ai_assistant/tools/）が持つ。
 // チャット側からは以下のメソッドを窓口として呼び出す。
-// 画面専用ツールのうち、ユーザーの選択・回答を待つ種類（ask_user_choice）かどうかを判定する。
+// 画面専用ツールのうち、ユーザーの選択・回答を待つ種類（ask_user_choice / ask_user_input）かどうかを判定する。
 // display_html のような即時表示ツールと処理を分けるために使う。
+// 回答待ちの保留状態（pendingChoiceToolId 等）・tool_result の返却・履歴復元は両ツールで共通。
 isUiChoiceTool( name ) {
-    return name === AiAssistantToolAskUserChoice.toolName;
+    return name === AiAssistantToolAskUserChoice.toolName
+        || name === AiAssistantToolAskUserInput.toolName;
+}
+// 回答待ちツールのうち、入力フォーム（ask_user_input）かどうか
+isUiInputTool( name ) {
+    return name === AiAssistantToolAskUserInput.toolName;
+}
+// 回答待ちツールのインスタンス（name 省略時・不明時は ask_user_choice）
+waitingTool( name ) {
+    return this.uiTool( this.isUiInputTool( name ) ? AiAssistantToolAskUserInput.toolName : AiAssistantToolAskUserChoice.toolName );
 }
 // 回答待ちの選択肢・退避中ツール結果などの保留状態をすべて破棄する
 clearPendingChoiceState() {
@@ -336,8 +352,9 @@ clearPendingChoiceState() {
     this.pendingChoiceContext = null;
 }
 // 選択肢を表示してユーザーの回答を待つ（tool_result は次の送信で返す）
+// （入力フォーム ask_user_input の場合はフォームを表示する）
 askUserChoice( toolUse ) {
-    return this.uiTool( AiAssistantToolAskUserChoice.toolName )?.execute( toolUse ) ?? null;
+    return this.waitingTool( toolUse?.name )?.execute( toolUse ) ?? null;
 }
 // 選択肢の1件を { label, action } 形式に正規化する
 normalizeChoiceOption( opt ) {
@@ -348,18 +365,41 @@ normalizeChoiceOption( opt ) {
 isChoiceResponseMalformed( choiceBlocks ) {
     return this.uiTool( AiAssistantToolAskUserChoice.toolName )?.isMalformed( choiceBlocks ) ?? false;
 }
-// 分裂した複数の選択肢 tool_use を1つの選択肢 tool_use に統合する
+// 分裂した複数の選択肢 tool_use を1つの選択肢 tool_use に統合する。
+// 入力フォーム（ask_user_input）が含まれる場合は、最初のフォームを代表として表示し、
+// 残り（他のフォーム・選択肢）の tool_use_id は _extraIds として未応答にならないよう返す。
 mergeChoiceBlocks( blocks ) {
-    return this.uiTool( AiAssistantToolAskUserChoice.toolName )?.mergeBlocks( blocks )
+    const list = ( Array.isArray( blocks ) ? blocks : [ blocks ] ).filter( Boolean );
+    const inputBlock = list.find(( block ) => this.isUiInputTool( block.name ) );
+    if ( inputBlock ) {
+        return {
+            id: inputBlock.id ?? '',
+            name: inputBlock.name,
+            _extraIds: list.filter(( block ) => block !== inputBlock && block.id ).map(( block ) => block.id ),
+            arguments: inputBlock.arguments ?? inputBlock.input ?? {}
+        };
+    }
+    const merged = this.uiTool( AiAssistantToolAskUserChoice.toolName )?.mergeBlocks( list )
         ?? { id: '', _extraIds: [], arguments: { question: '', options: []}};
+    merged.name = AiAssistantToolAskUserChoice.toolName;
+    return merged;
 }
 // 選択肢 tool_use の input から、回答時に LLM へ添える内容（{ question, labels }）を作る
-buildChoiceContext( input ) {
-    return this.uiTool( AiAssistantToolAskUserChoice.toolName )?.buildContext( input ) ?? null;
+// （入力フォームの場合は { kind: 'input', question, labels: [], fields }）
+buildChoiceContext( input, name ) {
+    return this.waitingTool( name )?.buildContext( input ) ?? null;
 }
-// 未回答の選択肢のボタンを再表示する（履歴からの再開・巻き戻し時）
+// 未回答の選択肢のボタン（または入力フォーム）を再表示する（履歴からの再開・巻き戻し時）
 resumePendingChoice( toolUse ) {
-    this.uiTool( AiAssistantToolAskUserChoice.toolName )?.resumePending( toolUse );
+    this.waitingTool( toolUse?.name )?.resumePending( toolUse );
+}
+// 入力フォームのラジオ切り替え（「その他」を選んだときだけ入力欄を有効にする）
+userInputRadioChange( radio ) {
+    this.uiTool( AiAssistantToolAskUserInput.toolName )?.radioChange( radio );
+}
+// 入力フォームの送信ボタン
+userInputSubmit( button ) {
+    return this.uiTool( AiAssistantToolAskUserInput.toolName )?.submit( button );
 }
 // display_html の表示内容をPDFとしてダウンロードする（吹き出しのPDFボタンから呼ばれる）
 printDisplayHtmlAsPdf( button ) {
@@ -1031,6 +1071,16 @@ createHeaderMenuHtml() {
             { button: { className: 'aiAssistantSettingButton', icon: 'gear', text: getMessage.FTE14243, type: 'aiAssistantSetting', action: 'default', minWidth: '160px'}}
         ]
     };
+    // アイコンのみ表示にする場合は、説明（title）をホバーのポップアップで出す
+    if ( this.option?.compactButtons === true ) {
+        for ( const list of Object.values( menuList ) ) {
+            for ( const item of list ) {
+                item.button.className += ' popup aiAssistantCompactButton';
+                // 最小幅の確保（buttonMinWidth）はアイコンのみでは不要
+                delete item.button.minWidth;
+            }
+        }
+    }
     return fn.html.operationMenu( menuList );
 }
 /*
@@ -1077,6 +1127,8 @@ createFooterAiNameElement() {
     const el = this.createFooterCommonElement();
     this.setFooterCommonText( el.querySelector('.aiAssistantFooterTitle'), 'AI');
     this.elements.aiName = el.querySelector('.aiAssistantFooterItem');
+    // ドロワーでは非表示にするための目印（表示の更新は行うため、要素は残す）
+    el.classList.add('aiAssistantFooterAi');
     return el;
 }
 // モデルリストHTML
@@ -1716,7 +1768,11 @@ createUserMessageElement( text, attachments, rewindable = false, choice = null, 
     }
 
     // 選択肢への回答であれば、提示された選択肢の一覧を表示
-    if ( Array.isArray( choice?.labels ) && choice.labels.length ) {
+    // （入力フォーム ask_user_input への回答は、提示した項目と候補の一覧を表示する）
+    if ( choice?.kind === 'input') {
+        const summaryEl = this.uiTool( AiAssistantToolAskUserInput.toolName )?.createAnswerSummaryElement( choice );
+        if ( summaryEl ) el.querySelector('.aiAssistantChatItemInner').appendChild( summaryEl );
+    } else if ( Array.isArray( choice?.labels ) && choice.labels.length ) {
         el.querySelector('.aiAssistantChatItemInner').appendChild( this.createUserMessageChoicesElement( text, choice ) );
     }
 
@@ -2041,6 +2097,10 @@ updateChat( message, scroll = true ) {
         case 'userChoice':
             el_messege = this.createUserChoiceElement( message.options );
             break;
+        // ユーザ入力フォーム（ask_user_input。要素はツール側で生成する）
+        case 'userInput':
+            el_messege = message.element ?? null;
+            break;
 
         default:
             console.warn('Unknown role type:', message.role );
@@ -2207,9 +2267,12 @@ async sendMessage( message, options = {} ) {
             return attachment;
         }),
         // 選択肢への回答なら、提示された選択肢の一覧を吹き出しに表示する
-        choice: ( isChoiceAnswer && pendingChoiceContext )
-            ? { labels: pendingChoiceContext.labels, selected: choiceSelected }
-            : null,
+        choice: ( isChoiceAnswer && pendingChoiceContext?.kind === 'input')
+            ? ( this.uiTool( AiAssistantToolAskUserInput.toolName )
+                ?.buildAnswerSummary( pendingChoiceContext, options.inputValues ?? null, choiceSelected ) ?? null )
+            : ( isChoiceAnswer && pendingChoiceContext )
+                ? { labels: pendingChoiceContext.labels, selected: choiceSelected }
+                : null,
         // 前の会話から引き継いだ要約なら、吹き出しに開閉式で表示する
         carryOver: options.carryOverSummary ?? null,
     };
@@ -2270,9 +2333,15 @@ async sendMessage( message, options = {} ) {
                 {
                     type: 'tool_result',
                     tool_use_id: validChoiceId,
-                    content: ( options.choiceSelected === true )
-                        ? getMessage.FTE14396( message )
-                        : getMessage.FTE14397( message ),
+                    // 入力フォームの送信はツール側で整形した内容（toolResultText）を返す。
+                    // フォームを使わず入力欄に記入した場合は、その旨を添えて返す。
+                    content: ( typeof options.toolResultText === 'string' && options.toolResultText !== '')
+                        ? options.toolResultText
+                        : ( pendingChoiceContext?.kind === 'input')
+                            ? getMessage.FTE14459( message )
+                            : ( options.choiceSelected === true )
+                                ? getMessage.FTE14396( message )
+                                : getMessage.FTE14397( message ),
                 },
                 // 分裂した余分な選択肢 tool_use にも空応答を返し、未応答を防ぐ。
                 ...validExtraIds.map(( id ) => ({
@@ -2287,7 +2356,15 @@ async sendMessage( message, options = {} ) {
             // tool_result は送れないため、通常のテキストメッセージとして送る。
             // LLM は選択肢の内容を参照できないため、質問と選択肢の一覧を本文に添える。
             console.warn('pendingChoiceToolId に対応する tool_use が履歴末尾に見つからないため、tool_result 送信を取りやめてテキスト送信にフォールバックします。', pendingChoiceToolId );
-            if ( pendingChoiceContext && isChoiceAnswer ) {
+            if ( pendingChoiceContext?.kind === 'input' && isChoiceAnswer ) {
+                // 入力フォームへの回答：質問と回答（各項目の値）を本文に添える
+                sendPayload = getMessage.FTE14460(
+                    pendingChoiceContext.question,
+                    message,
+                    options.choiceSelected === true
+                );
+                historyDisplayText = message;
+            } else if ( pendingChoiceContext && isChoiceAnswer ) {
                 sendPayload = getMessage.FTE14398(
                     pendingChoiceContext.question,
                     pendingChoiceContext.labels,
@@ -2298,6 +2375,27 @@ async sendMessage( message, options = {} ) {
             } else {
                 sendPayload = message;
             }
+        }
+    }
+
+    // 開いている画面の情報（option.getContext）。LLMへ送る本文の先頭へ添える。
+    // 吹き出し・履歴の表示は元の発言のまま（_displayText）。毎回付けるとトークンが増えるため、
+    // 会話（LLM）に最後に渡した内容から変わったとき（最初の発言・メニュー移動後）だけ添える。
+    // 会話の復元や新しい会話ではLLMが作り直されるため、そのときは改めて添える。
+    if ( typeof sendPayload === 'string' && options.systemAction !== true
+        && typeof this.option?.getContext === 'function' ) {
+        // 取得に失敗した場合は、画面の情報を添えずにそのまま送る
+        try {
+            const pageContext = this.option.getContext();
+            // LLMの準備前・情報が空・この会話へ送信済みの場合は添えない
+            if ( this.llm && typeof pageContext === 'string' && pageContext !== ''
+                && pageContext !== this.llm.pageContext ) {
+                sendPayload = `${pageContext}\n\n${message}`;
+                historyDisplayText = message;
+                this.llm.pageContext = pageContext;
+            }
+        } catch ( error ) {
+            // 何もしない
         }
     }
 
@@ -2371,6 +2469,48 @@ async sendMessage( message, options = {} ) {
         // 停止・エラー時に復元する、ターン開始前の保留状態
         savedPending: { pendingChoiceToolId, pendingExtraChoiceToolIds, pendingToolResults, pendingChoiceContext },
     });
+}
+/*
+##################################################
+    画面専用ツール open_menu の移動
+##################################################
+*/
+// 移動先のメニューで、この会話をAIアシスタントのドロワーで続けられるようにする。
+// ドロワーは「開いている」「会話ID」をsessionStorageへ保存して移動後に復元する（AiAssistantDrawer）。
+// ドロワー自身から移動するときは同じ値が保存されるが、AIアシスタントメニューからの移動では
+// ドロワーが無いため、ここで同じ形式で保存して引き継ぐ。
+handOffToDrawer() {
+    // ファイル編集画面（別のプロンプトプロファイル）の会話はドロワーでは続けない
+    if ( this.promptProfile !== AiAssistantLlm.promptProfile ) return;
+    const conversationId = this.llm?.conversationId ?? null;
+    if ( !conversationId ) return;
+    try {
+        const key = ( typeof AiAssistantDrawer === 'function')? AiAssistantDrawer.storageKey: 'aiAssistantDrawer';
+        sessionStorage.setItem( key, JSON.stringify({ open: true, conversationId, title: this.llm?.title ?? null }) );
+    } catch ( error ) {
+        console.warn('Failed to hand off the conversation to the drawer.', error );
+    }
+}
+// 画面が読み込み直されるため、移動してよいかをユーザーに確認してから移動する。
+// navigation … { url, menu, filtered }
+async confirmNavigation( navigation ) {
+    const ok = await fn.alert( getMessage.FTE14022,
+        fn.escape( getMessage.FTE14450( navigation.menu, navigation.filtered ), true ),
+        'confirm', {
+            ok: { text: getMessage.FTE10058, action: 'positive', width: '120px'},
+            cancel: { text: getMessage.FTE10026, action: 'normal', width: '120px'}
+        });
+    if ( !ok ) return false;
+
+    // 履歴の保存が終わってから移動する（移動後に会話を復元できるようにする）
+    try {
+        await this.llm?.writeQueue( async () => {});
+    } catch ( error ) {
+        console.warn('Failed to wait for saving the history before moving.', error );
+    }
+    this.handOffToDrawer();
+    window.location.href = navigation.url;
+    return true;
 }
 /*
 ##################################################
@@ -2660,8 +2800,13 @@ async _runResponseLoop( ctx ) {
         // 1応答に複数の選択肢 tool_use が分裂して出ている等のフォーマット崩れを検知したら、
         // その応答は表示・処理せずに履歴からこのターンの assistant を巻き戻し、
         // 正しい形式での呼び出し直しを促して再送する（＝ <invoke> テキスト崩れと同じ扱い）。
-        const choiceToolBlocks = ( response.content ?? [] ).filter(
-            ( block ) => block.type === 'tool_use' && this.isUiChoiceTool( block.name )
+        // 入力フォーム（ask_user_input）が含まれる応答はフォームを優先して表示するため、
+        // 選択肢の形式検査は行わない（選択肢の tool_use は未応答にならないよう空応答を返す）。
+        const responseHasInputTool = ( response.content ?? [] ).some(
+            ( block ) => block.type === 'tool_use' && this.isUiInputTool( block.name )
+        );
+        const choiceToolBlocks = responseHasInputTool ? [] : ( response.content ?? [] ).filter(
+            ( block ) => block.type === 'tool_use' && block.name === AiAssistantToolAskUserChoice.toolName
         );
         if ( choiceToolBlocks.length && this.isChoiceResponseMalformed( choiceToolBlocks ) ) {
             if ( invalidToolFormatRetries < maxInvalidToolFormatRetries ) {
@@ -2878,6 +3023,15 @@ async _runResponseLoop( ctx ) {
     // 実行が終わったので離脱再開マーカーを「実行中でない」に更新する。
     // （正常完了・停止・エラーいずれもここを通るため、次回読込で誤って自動再開しない）
     this._writeActiveChat( false );
+
+    // 画面専用ツール open_menu が予約した移動。応答が正常に完了したときだけ、ユーザーに確認してから移動する
+    // （移動すると画面が読み込み直されるため。移動前に履歴の保存を待ち、移動後はドロワーが会話を復元する）。
+    // キャンセルした場合は何もしない（その場にとどまる）。
+    const navigation = this._pendingNavigation;
+    this._pendingNavigation = null;
+    if ( navigation && !stoppedFlag && !errorFlag && !maxAttemptsFlag && !overflowHistory ) {
+        await this.confirmNavigation( navigation );
+    }
 
     // コンテキスト上限を超えた場合は、このチャットでは続けられないため、
     // 会話を要約して新しいチャットで続けるか、会話を終了するかをユーザーに選ばせる。
@@ -4231,10 +4385,18 @@ _renderChatHistory( history ) {
                     const selected = ( typeof block._choiceSelected === 'boolean')
                         ? block._choiceSelected
                         : labels.includes( answerText );
+                    // 入力フォーム（ask_user_input）への回答は、tool_result の本文に入れた各項目の値（JSON）から
+                    // 提示した項目と候補の一覧を復元する
+                    let choice = labels.length ? { labels, selected } : null;
+                    if ( choiceContext?.kind === 'input') {
+                        const inputTool = this.uiTool( AiAssistantToolAskUserInput.toolName );
+                        const values = inputTool?.parseToolResultValues( this.extractChoiceAnswerText( item ) ) ?? null;
+                        choice = inputTool?.buildAnswerSummary( choiceContext, values, values !== null ) ?? null;
+                    }
                     this.updateChat({
                         role: 'user',
                         text: answerText,
-                        choice: labels.length ? { labels, selected } : null,
+                        choice,
                         timestamp: block._timestamp,
                         rewindable: true,
                         historyIndex: blockIndex,
@@ -4448,7 +4610,8 @@ collectChoiceContexts( history ) {
         if ( fn.typeof( content ) !== 'array') continue;
         const choiceBlocks = content.filter(( item ) => item.type === 'tool_use' && this.isUiChoiceTool( item.name ) && item.id );
         if ( !choiceBlocks.length ) continue;
-        const context = this.buildChoiceContext( this.mergeChoiceBlocks( choiceBlocks ).arguments );
+        const merged = this.mergeChoiceBlocks( choiceBlocks );
+        const context = this.buildChoiceContext( merged.arguments, merged.name );
         for ( const item of choiceBlocks ) map.set( item.id, context );
     }
     return map;
@@ -4520,7 +4683,7 @@ restorePendingChoice( history, toolResultMap ) {
             this.pendingExtraChoiceToolIds = unansweredChoiceIds.slice( 1 );
             // 分裂した選択肢もライブ表示と同じく1つに束ねてから、内容の保持とボタンの再表示を行う。
             const merged = this.mergeChoiceBlocks( unansweredChoiceBlocks );
-            this.pendingChoiceContext = this.buildChoiceContext( merged.arguments );
+            this.pendingChoiceContext = this.buildChoiceContext( merged.arguments, merged.name );
             this.resumePendingChoice( merged );
         }
         // この assistant ターンに tool_use があれば、それが直近の未応答対象。ここで確定。
@@ -5936,6 +6099,8 @@ bodyEventActions = {
     send:   { lockButton: true, run:() => this.sendMessage( this.elements.message.value ) },
     // ボタンからの回答であることを LLM に伝えるため choiceSelected を付ける（自由入力と区別する）
     choice: { lockButton: true, run:( button ) => this.sendMessage( button.innerText, { choiceSelected: true }) },
+    // 入力フォーム（ask_user_input）の送信
+    userInputSubmit: { lockButton: true, run:( button ) => this.userInputSubmit( button ) },
     stop:   { whileRunning: true, run:() => this.stopMessage() },
 
     // 添付ファイル
@@ -5983,6 +6148,10 @@ bindBodyEvents() {
 
     // 入力欄への貼り付け（画像はファイルとして添付する）
     this.delegate( body, 'paste', '.aiAssistantInputTextarea', ( e ) => this.pasteAttachment( e ) );
+
+    // 入力フォーム（ask_user_input）のラジオ切り替え
+    this.delegate( body, 'change', '[data-type="userInputRadio"]',
+        ( e, radio ) => this.userInputRadioChange( radio ) );
 
     // 添付ファイルのLLM送信トグル
     this.delegate( body, 'change', '[data-type="fileToggle"]',

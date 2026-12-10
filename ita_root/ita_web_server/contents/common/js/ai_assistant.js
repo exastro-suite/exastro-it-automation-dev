@@ -37,6 +37,10 @@ class AiAssistant {
 //   onTabOpen      … タブが開かれたときの処理を登録する ( name, callback ) => void
 //                    name は 'container'（チャット）/ 'conversations' / 'lessons'
 //   openTab        … タブを開く ( name ) => void
+//   disabledTools  … 使わせない画面専用ツールの名前の配列（例：[ 'open_menu' ]）
+//   compactButtons … true にすると、チャットの操作ボタンをアイコンのみにする（説明はホバーで表示）
+//   getContext     … 開いている画面の情報を返す () => string。チャットの最初の発言と、情報が
+//                    変わったとき（メニュー移動後など）に、LLMへ送る本文の先頭へ添える
 constructor( info, params, option = {}) {
     this.info = info;
     this.params = params;
@@ -65,7 +69,44 @@ async setup() {
         this.setupLessons()
     ]);
 
+    // AIアシスタントメニューとして開かれた場合、直前までドロワーで開いていた会話があれば続きから始める
+    if ( !this.option.elements ) await this.restoreFromDrawer();
+
     return;
+}
+// ドロワーで開いていた会話の続き（ドロワーが保存した状態を使う）。
+// ドロワーを開いたままAIアシスタントメニューへ移動したときだけ、その会話を復元する
+// （ドロワーを閉じていた場合は、これまでどおり新しいチャットから始める）。
+// 実行中だった会話は、チャット側の自動再開が先に復元するため、新規チャットのままの場合だけ行う。
+// 復元したら「開いている」を外す（このあと「新しいチャット」にして再読み込みしても、前の会話に戻らないようにする）。
+async restoreFromDrawer() {
+    const chat = this.chat;
+    if ( !chat || chat.newChat !== true ) return;
+    // ファイル編集画面など、別のプロンプトプロファイルの会話は対象外
+    if ( this.promptProfile !== AiAssistantLlm.promptProfile ) return;
+
+    const key = ( typeof AiAssistantDrawer === 'function')? AiAssistantDrawer.storageKey: 'aiAssistantDrawer';
+    let state = {};
+    try {
+        state = JSON.parse( sessionStorage.getItem( key ) || '{}') || {};
+    } catch ( error ) {
+        return;
+    }
+    if ( state.open !== true || !state.conversationId ) return;
+
+    try {
+        const history = await AiAssistantLlm.fetchHistory( state.conversationId );
+        await chat.resumeChat( history, state.conversationId, state.title ?? null );
+    } catch ( error ) {
+        // 復元できなくても使える（新しいチャットのまま）。削除された会話などで起きる。
+        window.console.warn('Failed to restore the conversation from the drawer.', error );
+    }
+    try {
+        state.open = false;
+        sessionStorage.setItem( key, JSON.stringify( state ) );
+    } catch ( error ) {
+        // 保存できなくても致命的ではない
+    }
 }
 // 画面を閉じるときの後片付け（AIアシスタントメニューでは画面遷移で消えるため呼ばないが、
 // ファイル編集画面のように途中で閉じられる場所では呼ぶ必要がある）。
@@ -114,7 +155,8 @@ tableId( id ) {
 }
 // チャットタブ
 async setupChat() {
-    this.chat = new AiAssistantChat( this.params, { promptProfile: this.promptProfile });
+    this.chat = new AiAssistantChat( this.params, { promptProfile: this.promptProfile, getContext: this.option.getContext, compactButtons: this.option.compactButtons === true,
+        disabledTools: this.option.disabledTools });
     await this.chat.mount(this.el.chat);
 }
 // 会話履歴タブ。保存されている会話の一覧（GET /conversations）を表示し、行のボタンから
@@ -128,6 +170,7 @@ async setupConversations() {
         if ( aa.conversationTable ) return;
 
         aa.conversationTable = DataTablePF.conversationList( aa.tableId('AAC'), {
+            compactButtons: aa.option.compactButtons === true,
             promptProfile: aa.promptProfile,
             // 会話に対する操作
             rowMenu: [
@@ -478,6 +521,7 @@ async setupLessons() {
               promptMax = AiAssistantLlm.lessonsPromptMaxCount;
 
         aa.lessonTable = DataTablePF.lessonList( aa.tableId('AAL'), {
+            compactButtons: aa.option.compactButtons === true,
             promptProfile: aa.promptProfile,
             // 学習事項の新規登録（再読込の右側にボタンが追加される）
             headerMenu: [
