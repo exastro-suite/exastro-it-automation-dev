@@ -831,6 +831,18 @@ flex: 1 1 auto;
     font-weight: bold;
     opacity: 1;
 }
+/* 入力フォームへの回答：提示した項目と候補の一覧（見出し・項目の見た目は選択肢の一覧と共通） */
+.aiAssistantChatUserMessageInputField {
+    margin-top: 4px;
+    padding-left: 10px;
+}
+.aiAssistantChatUserMessageInputLabel {
+    font-weight: bold;
+    opacity: .9;
+}
+.aiAssistantChatUserMessageInputField .aiAssistantChatUserMessageChoiceList {
+    margin-top: 2px;
+}
 /* 要約を引き継いで始めた会話：前の会話の要約（開閉式。見出しは選択肢の一覧と共通） */
 .aiAssistantChatUserMessageCarryOverText {
     max-height: 320px;
@@ -1777,7 +1789,7 @@ background-size: 100px 100px, 100px 100px;
 /* ============================== *\
    Movement
 \* ============================== */
-.movementArea {
+.aiAssistantChatAssistantMessageInner .movementArea {
 width: 860px;
 max-width: 100%;
 overflow: hidden;
@@ -1790,11 +1802,11 @@ background-size: 100px 100px, 100px 100px, 50px 50px, 50px 50px, 10px 10px, 10px
 border: 1px solid #CCC;
 border-radius: 4px;
 }
-.movementArea[data-result=""] .movementAreaInner {
+.aiAssistantChatAssistantMessageInner .movementArea[data-result=""] .movementAreaInner {
     opacity: .5;
     filter: grayscale(1);
 }
-.movementAreaInner::after {
+.aiAssistantChatAssistantMessageInner .movementAreaInner::after {
 content: '';
 display: block;
 position: absolute;
@@ -1805,15 +1817,15 @@ background-image: linear-gradient( rgba( 255,255,255,0 ), rgba( 255,255,255,.5 )
 border-top: 4px solid #EEE;
 border-bottom: 4px solid #EEE;
 }
-.movementArea[data-result="done"] {
+.aiAssistantChatAssistantMessageInner .movementArea[data-result="done"] {
 background-color: #EEF8E7;
 border-color: #58B60C;
 }
-.movementArea[data-result="error"] {
+.aiAssistantChatAssistantMessageInner .movementArea[data-result="error"] {
 background-color: #FCE6E6;
 border-color: #D00;
 }
-.movementArea .node {
+.aiAssistantChatAssistantMessageInner .movementArea .node {
 left: 50%;
 top: 46px;
 z-index: 10;
@@ -1822,51 +1834,51 @@ min-width: 320px;
 transform: translateX(-50%);
 cursor: default;
 }
-.movementArea .node:hover::after {
+.aiAssistantChatAssistantMessageInner .movementArea .node:hover::after {
 display: none!important;
 }
-.movementArea .node-main > div {
+.aiAssistantChatAssistantMessageInner .movementArea .node-main > div {
     min-width: 0;
 }
-.movementArea .node-in, .movementArea .node-out {
+.aiAssistantChatAssistantMessageInner .movementArea .node-in, .aiAssistantChatAssistantMessageInner .movementArea .node-out {
     flex: 0 0 auto;
 }
-.movementArea .node-body {
+.aiAssistantChatAssistantMessageInner .movementArea .node-body {
     flex: 1 1 auto;
 }
-.movementArea .node-type, .movementArea .node-name {
+.aiAssistantChatAssistantMessageInner .movementArea .node-type, .aiAssistantChatAssistantMessageInner .movementArea .node-name {
     max-width: none;
 }
-.movementArea .node-name > .operationStatusData {
+.aiAssistantChatAssistantMessageInner .movementArea .node-name > .operationStatusData {
 display: block;
 max-width: none;
 overflow: hidden;
 white-space: nowrap;
 text-overflow: ellipsis;
 }
-.movementArea .node-result {
+.aiAssistantChatAssistantMessageInner .movementArea .node-result {
     cursor: pointer;
 }
-.movementArea .node-result[data-result-text="ERROR"]::before {
+.aiAssistantChatAssistantMessageInner .movementArea .node-result[data-result-text="ERROR"]::before {
 background-color: #D00;
 }
-.movementArea .node-result[data-result-text="DONE"]::before {
+.aiAssistantChatAssistantMessageInner .movementArea .node-result[data-result-text="DONE"]::before {
 background-color: #58B60C;
 }
-.movementArea .node-result[data-result-text="STOP"]::before {
+.aiAssistantChatAssistantMessageInner .movementArea .node-result[data-result-text="STOP"]::before {
 background-color: #FD0;
 text-shadow: none;
 color: #000;
 }
-.movementArea .animationEnd.node-result::before {
+.aiAssistantChatAssistantMessageInner .movementArea .animationEnd.node-result::before {
 animation: none!important;
 will-change: auto!important;
 }
-.movementArea .node-operation-data {
+.aiAssistantChatAssistantMessageInner .movementArea .node-operation-data {
     width: calc(100% - 29px);
 }
 
-.movementArea .node.ready .node-running {
+.aiAssistantChatAssistantMessageInner .movementArea .node.ready .node-running {
     animation: nodeRunningBlink 2s ease-in-out infinite;
 }
 @keyframes nodeRunningBlink {
@@ -1877,13 +1889,13 @@ will-change: auto!important;
         opacity: 0.6;
     }
 }
-.movementArea .node.ready.running .node-running {
+.aiAssistantChatAssistantMessageInner .movementArea .node.ready.running .node-running {
     animation: nodeRunningBlinkRotate 3s linear infinite;
 }
 @keyframes nodeRunningBlinkRotate {
     to { transform: rotate(360deg); }
 }
-.movementWaiting {
+.aiAssistantChatAssistantMessageInner .movementWaiting {
     display: none;
     position: absolute;
     left: 50%;
@@ -1895,7 +1907,7 @@ will-change: auto!important;
     border-radius: 16px;
     background-color: rgba(255,255,255,1);
 }
-.movementArea[data-result=""] .movementWaiting {
+.aiAssistantChatAssistantMessageInner .movementArea[data-result=""] .movementWaiting {
     display: block;
 }
 /* Conductor読み込み中／読み込み失敗の表示（Movementの待機中・停止表示と同じ見た目） */
@@ -1932,7 +1944,7 @@ will-change: auto!important;
     visibility: hidden;
 }
 /* ページ離脱で中断された Movement 実行の停止メッセージ */
-.movementWaiting.movementWaitingStopped {
+.aiAssistantChatAssistantMessageInner .movementWaiting.movementWaitingStopped {
     width: auto;
     max-width: calc(100% - 48px);
     height: auto;
@@ -2016,6 +2028,93 @@ will-change: auto!important;
     padding-top: 4px;
     font-size: 12px;
     color: var(--black60);
+}
+/* 入力フォーム（ask_user_input） */
+.aiAssistantChatUserInput .aiAssistantChatUserInputInner {
+    min-width: 320px;
+    max-width: 100%;
+    color: var(--black80);
+}
+.aiAssistantChatUserInputForm {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.aiAssistantChatUserInputField {
+    padding: 4px 8px;
+    border: 1px solid rgba(0,0,0,.2);
+    border-radius: 4px;
+}
+.aiAssistantChatUserInputLabel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+    font-size: 13px;
+    font-weight: bold;
+    border-bottom: 1px solid rgba(0,0,0,.2);
+}
+.aiAssistantChatUserInputRequired {
+    padding: 0 4px;
+    border-radius: 2px;
+    background-color: #C80000;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: normal;
+    color: #FFF;
+}
+.aiAssistantChatUserInputDescription {
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: var(--black60);
+}
+.aiAssistantChatUserInputText {
+    width: 100%;
+    box-sizing: border-box;
+}
+.aiAssistantChatUserInputRadioList {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    list-style: none;
+}
+.aiAssistantChatUserInputRadioItem {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+.aiAssistantChatUserInputRadioLabel {
+    cursor: pointer;
+    white-space: nowrap;
+}
+.aiAssistantChatUserInputCustomInput {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.aiAssistantChatUserInputCustomInput:disabled {
+    opacity: .5;
+}
+.aiAssistantChatUserInputInvalid .aiAssistantChatUserInputLabel {
+    color: #C00;
+}
+.aiAssistantChatUserInputInvalid .aiAssistantChatUserInputText:not(:disabled) {
+    border-color: #C00;
+}
+.aiAssistantChatUserInputError {
+    padding-top: 8px;
+    font-size: 12px;
+    color: #C00;
+    white-space: pre-line;
+}
+.aiAssistantChatUserInputError:empty {
+    display: none;
+}
+.aiAssistantChatUserInputFooter {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 8px;
 }
 
 

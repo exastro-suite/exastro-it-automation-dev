@@ -1060,6 +1060,7 @@ setMenu() {
             mn.info = result[1];
             mn.title = fn.cv( mn.info.menu_info.menu_name, '', true );
             mn.sheetType();
+            mn.aiAssistantDrawer();
         } else {
             mn.dashboard();
         }
@@ -2147,6 +2148,22 @@ eventFlow() {
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 //
+//   AIアシスタント（全メニュー共通のドロワー）
+//
+////////////////////////////////////////////////////////////////////////////////////////////////////
+aiAssistantDrawer() {
+    const mn = this;
+    // 無効なオーガナイゼーション、iframe表示、AIアシスタントメニュー自身（29）では出さない
+    if ( !mn.info?.ai_assistant?.enabled ) return;
+    if ( mn.mode !== 'window' ) return;
+    if ( mn.info.menu_info?.sheet_type === '29') return;
+    if ( typeof AiAssistantDrawer !== 'function') return;
+
+    new AiAssistantDrawer( mn.info ).setup();
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
+//
 //   AIアシスタント
 //
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2160,9 +2177,12 @@ aiAssistant() {
         { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_transfer.js'},
         // 画面専用ツール（ツールごとに定義と動作を1ファイルにまとめている）
         { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_choice.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_input.js'},
         { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_display_html.js'},
         { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_download_attachment_file.js'},
         { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_show_conductor_class.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_open_menu.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_set_menu_group_icon.js'},
         // チャット部分
         { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_chat.js'},
         // プラットフォームAPIの一覧表示用Table（メッセージ履歴の表示に使う）
