@@ -21,7 +21,7 @@ from common_libs.common.mongoconnect.const import Const
 from common_libs.common.mongoconnect.mongoconnect import MONGOConnectWs
 from common_libs.loadtable import *
 from common_libs.loadcollection.load_collection import loadCollection
-from libs.export_import import (
+from common_libs.common.menu_permission import (
     check_export_menu_permission, check_import_menu_permission, get_denied_menu_rest_set,
     EXPORT_PRIVILEGE_LIST, IMPORT_PRIVILEGE_LIST
 )

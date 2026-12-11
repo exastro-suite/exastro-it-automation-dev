@@ -41,6 +41,8 @@ tags:
   description: バックヤード実行状態一括取得
 - name: Menu Info
   description: メニュー情報の取得(Exastro Platform連携用) ※利用不可
+- name: Sync Workspace
+  description: ワークスペース間同期(Exastro Platform連携用) ※利用不可
 - name: InternalHealthCheckService
   description: ヘルスチェックに関する操作(内部用)
 paths:
@@ -285,6 +287,204 @@ paths:
               schema:
                 $ref: "#/components/schemas/ERROR_TEMPLATE"
       x-openapi-router-controller: controllers.workspace_create_controller
+  /api/organizations/{organization_id}/sync/workspace:
+    get:
+      tags:
+      - Sync Workspace
+      description: ワークスペース間の同期履歴の一覧を取得する(登録日時の新しい順)。クエリパラメータを指定した場合は、すべての条件に一致するものだけを返す
+      operationId: sync_workspace_list
+      parameters:
+      - name: organization_id
+        in: path
+        description: organizationID
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      - name: sync_id
+        in: query
+        description: ワークスペース間の同期履歴のID(完全一致)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: status
+        in: query
+        description: "ステータス(完全一致) 1: 実行待ち / 2: エクスポート中 / 3: エクスポート完了 / 4: エクスポート完了\
+          (異常) / 5: インポート中 / 6: インポート完了 / 7: インポート完了(異常)"
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: from_workspace_id
+        in: query
+        description: 同期元のワークスペースID(完全一致)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: to_workspace_id
+        in: query
+        description: 同期先のワークスペースID(完全一致)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: execution_user
+        in: query
+        description: 登録したユーザー(完全一致)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: workspace_id
+        in: query
+        description: ワークスペースID(同期元または同期先が一致)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: execution_no
+        in: query
+        description: 実行No(エクスポートまたはインポートの実行Noが一致)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+      - name: register_timestamp_from
+        in: query
+        description: 登録日時の範囲(開始。この日時を含む。ISO 8601形式)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+          example: 2025-01-01T00:00:00Z
+      - name: register_timestamp_to
+        in: query
+        description: 登録日時の範囲(終了。この日時を含む。ISO 8601形式)
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: string
+          example: 2025-01-31T23:59:59Z
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/inline_response_200_2"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ERROR_TEMPLATE"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ERROR_TEMPLATE"
+      x-openapi-router-controller: controllers.sync_workspace_controller
+    post:
+      tags:
+      - Sync Workspace
+      description: ワークスペース間の同期を実行する
+      operationId: sync_workspace_create
+      parameters:
+      - name: organization_id
+        in: path
+        description: organizationID
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/sync_workspace_body"
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/inline_response_202"
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ERROR_TEMPLATE"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ERROR_TEMPLATE"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ERROR_TEMPLATE"
+      x-openapi-router-controller: controllers.sync_workspace_controller
+  /api/organizations/{organization_id}/sync/workspace/journal/{sync_id}:
+    get:
+      tags:
+      - Sync Workspace
+      description: ワークスペース間の同期履歴の変更履歴を、IDを指定して取得する(変更日時の新しい順)。該当する履歴が無い場合は空のリストを返す
+      operationId: sync_workspace_journal
+      parameters:
+      - name: organization_id
+        in: path
+        description: organizationID
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      - name: sync_id
+        in: path
+        description: ワークスペース間の同期履歴のID
+        required: true
+        style: simple
+        explode: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/inline_response_200_3"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ERROR_TEMPLATE"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ERROR_TEMPLATE"
+      x-openapi-router-controller: controllers.sync_workspace_controller
   /api/ita/settings/:
     get:
       tags:
@@ -298,7 +498,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_2"
+                $ref: "#/components/schemas/inline_response_200_4"
         "401":
           description: Unauthorized
           content:
@@ -325,7 +525,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_3"
+                $ref: "#/components/schemas/inline_response_200_5"
         "401":
           description: Unauthorized
           content:
@@ -360,7 +560,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_4"
+                $ref: "#/components/schemas/inline_response_200_6"
         "401":
           description: Unauthorized
           content:
@@ -426,7 +626,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_5"
+                $ref: "#/components/schemas/inline_response_200_7"
         "401":
           description: Unauthorized
           content:
@@ -484,7 +684,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_6"
+                $ref: "#/components/schemas/inline_response_200_8"
         "401":
           description: Unauthorized
           content:
@@ -543,7 +743,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_7"
+                $ref: "#/components/schemas/inline_response_200_9"
         "401":
           description: Unauthorized
           content:
@@ -569,7 +769,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_8"
+                $ref: "#/components/schemas/inline_response_200_10"
         default:
           description: An unexpected error response.
           content:
@@ -589,7 +789,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_8"
+                $ref: "#/components/schemas/inline_response_200_10"
         default:
           description: An unexpected error response.
           content:
@@ -649,7 +849,7 @@ components:
           type: boolean
       description: "terraform_cloud_ep: Terraform-Cloud/EPドライバ<br/>terraform_cli:\
         \ Terraform-CLIドライバ,<br/>ci_cd: CI/CD for IaC,<br/>oase: OASE,<br/>ai_assistant:\
-        \ Exastro AI Assistant,"
+        \ Exastro AI Assistant"
     apiorganizationsorganization_idita_service_document_store:
       type: object
       properties:
@@ -710,8 +910,182 @@ components:
         result:
           type: string
           example: 000-00000
+        message:
+          type: string
+          example: SUCCESS
         data:
-          $ref: "#/components/schemas/inline_response_200_2_data"
+          type: array
+          items:
+            $ref: "#/components/schemas/inline_response_200_2_data"
+      example:
+        result: 000-00000
+        data:
+        - export_execution_no: export_execution_no
+          note: note
+          to_workspace_id: to_workspace_id
+          file_name: file_name
+          execution_user: execution_user
+          abolished_type: abolished_type
+          menu:
+          - menu
+          - menu
+          from_workspace_id: from_workspace_id
+          mode: mode
+          last_update_user: last_update_user
+          import_execution_no: import_execution_no
+          last_update_timestamp: last_update_timestamp
+          register_timestamp: register_timestamp
+          sync_id: sync_id
+          specified_timestamp: YYYY/MM/DD hh:mm
+          journal_type: journal_type
+          status: status
+        - export_execution_no: export_execution_no
+          note: note
+          to_workspace_id: to_workspace_id
+          file_name: file_name
+          execution_user: execution_user
+          abolished_type: abolished_type
+          menu:
+          - menu
+          - menu
+          from_workspace_id: from_workspace_id
+          mode: mode
+          last_update_user: last_update_user
+          import_execution_no: import_execution_no
+          last_update_timestamp: last_update_timestamp
+          register_timestamp: register_timestamp
+          sync_id: sync_id
+          specified_timestamp: YYYY/MM/DD hh:mm
+          journal_type: journal_type
+          status: status
+        message: SUCCESS
+    sync_workspace_body:
+      required:
+      - abolished_type
+      - from_workspace_id
+      - journal_type
+      - menu
+      - mode
+      - to_workspace_id
+      type: object
+      properties:
+        from_workspace_id:
+          type: string
+          description: 同期元のワークスペースID
+          example: from_workspace
+        to_workspace_id:
+          type: string
+          description: 同期先のワークスペースID
+          example: to_workspace
+        mode:
+          type: string
+          example: "1: 環境移行 / 2: 時刻指定"
+        abolished_type:
+          type: string
+          example: "1: 廃止を含む / 2: 廃止を除く"
+        journal_type:
+          type: string
+          description: 省略時は1
+          example: "1: 履歴あり / 2: 履歴なし"
+        specified_timestamp:
+          type: string
+          description: modeが2の場合は必須
+          example: YYYY/MM/DD hh:mm
+        menu:
+          type: array
+          example:
+          - system_settings
+          - menu_group_list
+          - menu_list
+          - <menu_name_rest 1>
+          items:
+            type: string
+    inline_response_202:
+      type: object
+      properties:
+        result:
+          type: string
+          example: 000-00000
+        message:
+          type: string
+          example: SUCCESS
+        data:
+          $ref: "#/components/schemas/inline_response_202_data"
+      example:
+        result: 000-00000
+        data:
+          sync_id: sync_id
+          status: status
+        message: SUCCESS
+    inline_response_200_3:
+      type: object
+      properties:
+        result:
+          type: string
+          example: 000-00000
+        message:
+          type: string
+          example: SUCCESS
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/inline_response_200_3_data"
+      example:
+        result: 000-00000
+        data:
+        - export_execution_no: export_execution_no
+          note: note
+          to_workspace_id: to_workspace_id
+          file_name: file_name
+          execution_user: execution_user
+          journal_reg_datetime: journal_reg_datetime
+          abolished_type: abolished_type
+          menu:
+          - menu
+          - menu
+          from_workspace_id: from_workspace_id
+          mode: mode
+          journal_seq_no: journal_seq_no
+          last_update_user: last_update_user
+          import_execution_no: import_execution_no
+          last_update_timestamp: last_update_timestamp
+          journal_action_class: journal_action_class
+          register_timestamp: register_timestamp
+          sync_id: sync_id
+          specified_timestamp: YYYY/MM/DD hh:mm
+          journal_type: journal_type
+          status: status
+        - export_execution_no: export_execution_no
+          note: note
+          to_workspace_id: to_workspace_id
+          file_name: file_name
+          execution_user: execution_user
+          journal_reg_datetime: journal_reg_datetime
+          abolished_type: abolished_type
+          menu:
+          - menu
+          - menu
+          from_workspace_id: from_workspace_id
+          mode: mode
+          journal_seq_no: journal_seq_no
+          last_update_user: last_update_user
+          import_execution_no: import_execution_no
+          last_update_timestamp: last_update_timestamp
+          journal_action_class: journal_action_class
+          register_timestamp: register_timestamp
+          sync_id: sync_id
+          specified_timestamp: YYYY/MM/DD hh:mm
+          journal_type: journal_type
+          status: status
+        message: SUCCESS
+    inline_response_200_4:
+      type: object
+      properties:
+        result:
+          type: string
+          example: 000-00000
+        data:
+          $ref: "#/components/schemas/inline_response_200_4_data"
         message:
           type: string
       example:
@@ -736,14 +1110,14 @@ components:
               name: Exastro AI Assistant
               enable: false
         message: message
-    inline_response_200_3:
+    inline_response_200_5:
       type: object
       properties:
         result:
           type: string
           example: 000-00000
         data:
-          $ref: "#/components/schemas/inline_response_200_3_data"
+          $ref: "#/components/schemas/inline_response_200_5_data"
         message:
           type: string
       example:
@@ -792,7 +1166,7 @@ components:
                   remarks: remarks
             input_limit_setting: true
         message: message
-    inline_response_200_4:
+    inline_response_200_6:
       type: object
       properties:
         result:
@@ -1069,14 +1443,14 @@ components:
               user: user
               remarks: remarks
         input_limit_setting: true
-    inline_response_200_5:
+    inline_response_200_7:
       type: object
       properties:
         result:
           type: string
           example: 000-00000
         data:
-          $ref: "#/components/schemas/inline_response_200_5_data"
+          $ref: "#/components/schemas/inline_response_200_7_data"
         message:
           type: string
       example:
@@ -1094,14 +1468,14 @@ components:
         service_name_2:
           type: string
           example: INFO/DEBUG
-    inline_response_200_6:
+    inline_response_200_8:
       type: object
       properties:
         result:
           type: string
           example: 000-00000
         data:
-          $ref: "#/components/schemas/inline_response_200_6_data"
+          $ref: "#/components/schemas/inline_response_200_8_data"
         message:
           type: string
       example:
@@ -1164,7 +1538,7 @@ components:
                   id: (uuid)
               id: (workspace_id)
         message: message
-    inline_response_200_7:
+    inline_response_200_9:
       type: object
       properties:
         result:
@@ -1187,7 +1561,7 @@ components:
         - id2
         - id3
         message: message
-    inline_response_200_8:
+    inline_response_200_10:
       type: object
       properties:
         result:
@@ -1286,14 +1660,204 @@ components:
             terraform_cli: true
             terraform_cloud_ep: true
             ci_cd: true
-    inline_response_200_2_data_drivers_options:
+    inline_response_200_2_data:
+      type: object
+      properties:
+        sync_id:
+          type: string
+          description: ワークスペース間の同期履歴のID
+        status:
+          type: string
+          description: "ステータス(1: 実行待ち / 2: エクスポート中 / 3: エクスポート完了 / 4: エクスポート完了(異常\
+            ) / 5: インポート中 / 6: インポート完了 / 7: インポート完了(異常))"
+        from_workspace_id:
+          type: string
+          description: 同期元のワークスペースID
+        to_workspace_id:
+          type: string
+          description: 同期先のワークスペースID
+        mode:
+          type: string
+          description: "1: 環境移行 / 2: 時刻指定"
+        specified_timestamp:
+          type: string
+          description: 指定時刻(modeが2の場合)
+          nullable: true
+          example: YYYY/MM/DD hh:mm
+        abolished_type:
+          type: string
+          description: "1: 廃止を含む / 2: 廃止を除く"
+        journal_type:
+          type: string
+          description: "1: 履歴あり / 2: 履歴なし"
+        file_name:
+          type: string
+          description: エクスポートしたファイル名(kym)
+          nullable: true
+        export_execution_no:
+          type: string
+          description: エクスポートの実行No
+          nullable: true
+        import_execution_no:
+          type: string
+          description: インポートの実行No
+          nullable: true
+        execution_user:
+          type: string
+          description: 登録したユーザー
+        note:
+          type: string
+          description: 備考(異常終了時の理由など)
+          nullable: true
+        register_timestamp:
+          type: string
+          description: 登録日時
+        last_update_timestamp:
+          type: string
+          description: 最終更新日時
+        last_update_user:
+          type: string
+          description: 最終更新者
+        menu:
+          type: array
+          description: 同期の対象メニュー
+          items:
+            type: string
+      example:
+        export_execution_no: export_execution_no
+        note: note
+        to_workspace_id: to_workspace_id
+        file_name: file_name
+        execution_user: execution_user
+        abolished_type: abolished_type
+        menu:
+        - menu
+        - menu
+        from_workspace_id: from_workspace_id
+        mode: mode
+        last_update_user: last_update_user
+        import_execution_no: import_execution_no
+        last_update_timestamp: last_update_timestamp
+        register_timestamp: register_timestamp
+        sync_id: sync_id
+        specified_timestamp: YYYY/MM/DD hh:mm
+        journal_type: journal_type
+        status: status
+    inline_response_202_data:
+      type: object
+      properties:
+        sync_id:
+          type: string
+          description: ワークスペース同期履歴のID
+        status:
+          type: string
+          description: ステータス(1:実行待ち)
+      example:
+        sync_id: sync_id
+        status: status
+    inline_response_200_3_data:
+      type: object
+      properties:
+        sync_id:
+          type: string
+          description: ワークスペース間の同期履歴のID
+        status:
+          type: string
+          description: "ステータス(1: 実行待ち / 2: エクスポート中 / 3: エクスポート完了 / 4: エクスポート完了(異常\
+            ) / 5: インポート中 / 6: インポート完了 / 7: インポート完了(異常))"
+        from_workspace_id:
+          type: string
+          description: 同期元のワークスペースID
+        to_workspace_id:
+          type: string
+          description: 同期先のワークスペースID
+        mode:
+          type: string
+          description: "1: 環境移行 / 2: 時刻指定"
+        specified_timestamp:
+          type: string
+          description: 指定時刻(modeが2の場合)
+          nullable: true
+          example: YYYY/MM/DD hh:mm
+        abolished_type:
+          type: string
+          description: "1: 廃止を含む / 2: 廃止を除く"
+        journal_type:
+          type: string
+          description: "1: 履歴あり / 2: 履歴なし"
+        file_name:
+          type: string
+          description: エクスポートしたファイル名(kym)
+          nullable: true
+        export_execution_no:
+          type: string
+          description: エクスポートの実行No
+          nullable: true
+        import_execution_no:
+          type: string
+          description: インポートの実行No
+          nullable: true
+        execution_user:
+          type: string
+          description: 登録したユーザー
+        note:
+          type: string
+          description: 備考(異常終了時の理由など)
+          nullable: true
+        register_timestamp:
+          type: string
+          description: 登録日時
+        last_update_timestamp:
+          type: string
+          description: 最終更新日時
+        last_update_user:
+          type: string
+          description: 最終更新者
+        menu:
+          type: array
+          description: 同期の対象メニュー
+          items:
+            type: string
+        journal_seq_no:
+          type: string
+          description: 変更履歴のシーケンスNo
+        journal_reg_datetime:
+          type: string
+          description: 変更日時
+        journal_action_class:
+          type: string
+          description: 変更種別(INSERT / UPDATE など)
+      example:
+        export_execution_no: export_execution_no
+        note: note
+        to_workspace_id: to_workspace_id
+        file_name: file_name
+        execution_user: execution_user
+        journal_reg_datetime: journal_reg_datetime
+        abolished_type: abolished_type
+        menu:
+        - menu
+        - menu
+        from_workspace_id: from_workspace_id
+        mode: mode
+        journal_seq_no: journal_seq_no
+        last_update_user: last_update_user
+        import_execution_no: import_execution_no
+        last_update_timestamp: last_update_timestamp
+        journal_action_class: journal_action_class
+        register_timestamp: register_timestamp
+        sync_id: sync_id
+        specified_timestamp: YYYY/MM/DD hh:mm
+        journal_type: journal_type
+        status: status
+    inline_response_200_4_data_drivers_options:
       type: object
       properties:
         id:
           type: string
         name:
           type: string
-    inline_response_200_2_data_drivers:
+    inline_response_200_4_data_drivers:
       type: object
       properties:
         options:
@@ -1316,7 +1880,7 @@ components:
             name: Exastro AI Assistant
             enable: false
           items:
-            $ref: "#/components/schemas/inline_response_200_2_data_drivers_options"
+            $ref: "#/components/schemas/inline_response_200_4_data_drivers_options"
       example:
         options:
         - id: terraform_cloud_ep
@@ -1335,10 +1899,10 @@ components:
         - id: ai_assistant
           name: Exastro AI Assistant
           enable: false
-    inline_response_200_2_data:
+    inline_response_200_4_data:
       properties:
         drivers:
-          $ref: "#/components/schemas/inline_response_200_2_data_drivers"
+          $ref: "#/components/schemas/inline_response_200_4_data_drivers"
       example:
         drivers:
           options:
@@ -1358,7 +1922,7 @@ components:
           - id: ai_assistant
             name: Exastro AI Assistant
             enable: false
-    inline_response_200_3_data_organization_id_initial_data_parameter:
+    inline_response_200_5_data_organization_id_initial_data_parameter:
       type: object
       properties:
         host:
@@ -1397,12 +1961,12 @@ components:
         passphrase: passphrase
         user: user
         remarks: remarks
-    inline_response_200_3_data_organization_id_initial_data_ansible_automation_controller_host_list:
+    inline_response_200_5_data_organization_id_initial_data_ansible_automation_controller_host_list:
       properties:
         file:
           $ref: "#/components/schemas/apiitaorganization_idinitialsettingsansible_initial_data_file"
         parameter:
-          $ref: "#/components/schemas/inline_response_200_3_data_organization_id_initial_data_parameter"
+          $ref: "#/components/schemas/inline_response_200_5_data_organization_id_initial_data_parameter"
       example:
         file:
           ssh_private_key_file: ssh_private_key_file
@@ -1416,13 +1980,13 @@ components:
           passphrase: passphrase
           user: user
           remarks: remarks
-    inline_response_200_3_data_organization_id_initial_data:
+    inline_response_200_5_data_organization_id_initial_data:
       type: object
       properties:
         ansible_automation_controller_host_list:
           type: array
           items:
-            $ref: "#/components/schemas/inline_response_200_3_data_organization_id_initial_data_ansible_automation_controller_host_list"
+            $ref: "#/components/schemas/inline_response_200_5_data_organization_id_initial_data_ansible_automation_controller_host_list"
         interface_info_ansible:
           $ref: "#/components/schemas/apiitaorganization_idinitialsettingsansible_initial_data_interface_info_ansible"
       example:
@@ -1462,7 +2026,7 @@ components:
             passphrase: passphrase
             user: user
             remarks: remarks
-    inline_response_200_3_data_organization_id:
+    inline_response_200_5_data_organization_id:
       type: object
       properties:
         input_limit_setting:
@@ -1472,7 +2036,7 @@ components:
           items:
             type: string
         initial_data:
-          $ref: "#/components/schemas/inline_response_200_3_data_organization_id_initial_data"
+          $ref: "#/components/schemas/inline_response_200_5_data_organization_id_initial_data"
       example:
         execution_engine_list:
         - execution_engine_list
@@ -1515,10 +2079,10 @@ components:
               user: user
               remarks: remarks
         input_limit_setting: true
-    inline_response_200_3_data:
+    inline_response_200_5_data:
       properties:
         (organization_id):
-          $ref: "#/components/schemas/inline_response_200_3_data_organization_id"
+          $ref: "#/components/schemas/inline_response_200_5_data_organization_id"
       example:
         (organization_id):
           execution_engine_list:
@@ -1562,7 +2126,7 @@ components:
                 user: user
                 remarks: remarks
           input_limit_setting: true
-    inline_response_200_5_data:
+    inline_response_200_7_data:
       properties:
         service_name_1:
           type: string
@@ -1573,7 +2137,7 @@ components:
       example:
         service_name_1: INFO/DEBUG
         service_name_2: INFO/DEBUG
-    inline_response_200_6_data_backyards_backyard_container_name:
+    inline_response_200_8_data_backyards_backyard_container_name:
       type: object
       properties:
         id:
@@ -1593,13 +2157,13 @@ components:
         last_update_timestamp: YYYY-MM-DD hh:mm:ss.xxxxxx
         status_name: 未実行
         id: (uuid)
-    inline_response_200_6_data_backyards:
+    inline_response_200_8_data_backyards:
       type: object
       properties:
         (backyard_container_name):
           type: array
           items:
-            $ref: "#/components/schemas/inline_response_200_6_data_backyards_backyard_container_name"
+            $ref: "#/components/schemas/inline_response_200_8_data_backyards_backyard_container_name"
       example:
         (backyard_container_name):
         - status_id: "1"
@@ -1610,7 +2174,7 @@ components:
           last_update_timestamp: YYYY-MM-DD hh:mm:ss.xxxxxx
           status_name: 未実行
           id: (uuid)
-    inline_response_200_6_data_workspaces:
+    inline_response_200_8_data_workspaces:
       type: object
       properties:
         id:
@@ -1619,7 +2183,7 @@ components:
         execute_count:
           type: number
         backyards:
-          $ref: "#/components/schemas/inline_response_200_6_data_backyards"
+          $ref: "#/components/schemas/inline_response_200_8_data_backyards"
       example:
         execute_count: 1.4658129805029452
         backyards:
@@ -1633,7 +2197,7 @@ components:
             status_name: 未実行
             id: (uuid)
         id: (workspace_id)
-    inline_response_200_6_data_organizations:
+    inline_response_200_8_data_organizations:
       type: object
       properties:
         id:
@@ -1644,7 +2208,7 @@ components:
         workspaces:
           type: array
           items:
-            $ref: "#/components/schemas/inline_response_200_6_data_workspaces"
+            $ref: "#/components/schemas/inline_response_200_8_data_workspaces"
       example:
         execute_count: 6.027456183070403
         id: (organiation_id)
@@ -1673,14 +2237,14 @@ components:
               status_name: 未実行
               id: (uuid)
           id: (workspace_id)
-    inline_response_200_6_data:
+    inline_response_200_8_data:
       properties:
         execute_count:
           type: number
         organizations:
           type: array
           items:
-            $ref: "#/components/schemas/inline_response_200_6_data_organizations"
+            $ref: "#/components/schemas/inline_response_200_8_data_organizations"
       example:
         execute_count: 0.8008281904610115
         organizations:
