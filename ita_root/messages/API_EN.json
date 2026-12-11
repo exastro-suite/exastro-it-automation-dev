@@ -247,6 +247,7 @@
     "MSG-00035": "Specify a search condition. ({})",
     "MSG-00036": "The file name contains characters that are not allowed. (Value: {})",
     "MSG-00037": "-",
+    "MSG-00038": "Invalid pager parameter. Specify page as an integer between 1 and {}, and per_page as an integer between 1 and {}. ({}={})",
     "MSG-10001": "WARNING:ILLEGAL_ACCESS(Insufficient Privilege).",
     "MSG-10002": "RESULT:UNEXPECTED_ERROR(QUERY_NOT_FOUND",
     "MSG-10003": "WARNING:NO_QUERY_EXIST[{}]",

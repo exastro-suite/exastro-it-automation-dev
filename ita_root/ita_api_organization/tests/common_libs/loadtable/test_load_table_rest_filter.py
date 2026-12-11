@@ -227,3 +227,109 @@ def test_rest_filter_base_datetime_ignored_for_non_reference_sheet(load_table_fa
     table_name, where_str, bind_value_list = _get_select_args(objdbca)
     assert "BASE_TIMESTAMP" not in where_str
     assert bind_value_list == ["%host01%"]
+
+
+# ---------------------------------------------------------------------------
+# ページャー(pager)指定時のテスト
+# ---------------------------------------------------------------------------
+def test_rest_filter_without_pager_has_no_limit(load_table_factory, objdbca):
+    """
+    pager未指定の場合は従来どおり(ORDER BY / LIMIT なし、件数取得なし)であること
+    """
+    objmenu = load_table_factory('0')
+
+    objmenu.rest_filter({}, 'nomal')
+
+    table_name, where_str, bind_value_list = _get_select_args(objdbca)
+    assert 'LIMIT' not in where_str
+    assert 'ORDER BY' not in where_str
+    assert bind_value_list == []
+    objdbca.table_count.assert_not_called()
+
+
+def test_rest_filter_pager_without_with_total_does_not_count(load_table_factory, objdbca):
+    """
+    pagerが指定され with_total が指定されていない場合は、全件数を数えず、ORDER BY・LIMIT/OFFSETのみ付与されること
+    """
+    objmenu = load_table_factory('0', {'name': 'NAME'})
+    pager = {'page': 3, 'per_page': 10, 'with_total': False}
+
+    objmenu.rest_filter({'name': {'NORMAL': 'abc'}}, 'nomal', pager=pager)
+
+    objdbca.table_count.assert_not_called()
+    assert 'total_count' not in pager
+    table_name, where_str, bind_value_list = _get_select_args(objdbca)
+    assert where_str.endswith('ORDER BY `{}` LIMIT %s OFFSET %s'.format(PRIMARY_KEY))
+    assert bind_value_list == ['%abc%', 10, 20]
+
+
+def test_rest_filter_pager_adds_order_by_limit_offset(load_table_factory, objdbca):
+    """
+    pager指定時(with_total=True)に、全件数の取得と、主キーでのORDER BY・LIMIT/OFFSETが付与されること
+    """
+    objdbca.table_count.return_value = 25
+    objmenu = load_table_factory('0', {'name': 'NAME'})
+    pager = {'page': 3, 'per_page': 10, 'with_total': True}
+
+    objmenu.rest_filter({'name': {'NORMAL': 'abc'}}, 'nomal', pager=pager)
+
+    assert pager['total_count'] == 25
+    # 件数取得は LIMIT を付ける前の検索条件で行われること
+    count_args = objdbca.table_count.call_args.args
+    assert 'LIMIT' not in count_args[1]
+    assert count_args[2] == ['%abc%']
+    table_name, where_str, bind_value_list = _get_select_args(objdbca)
+    assert where_str.endswith('ORDER BY `{}` LIMIT %s OFFSET %s'.format(PRIMARY_KEY))
+    assert bind_value_list == ['%abc%', 10, 20]
+
+
+def test_rest_filter_pager_first_page_offset_is_zero(load_table_factory, objdbca):
+    """
+    1ページ目のOFFSETが0であること(検索条件なしの場合もORDER BYが付くこと)
+    """
+    objmenu = load_table_factory('0')
+    pager = {'page': 1, 'per_page': 5}
+
+    objmenu.rest_filter({}, 'nomal', pager=pager)
+
+    table_name, where_str, bind_value_list = _get_select_args(objdbca)
+    assert 'ORDER BY `{}`'.format(PRIMARY_KEY) in where_str
+    assert bind_value_list == [5, 0]
+
+
+@pytest.mark.parametrize("sheet_type", ["5", "6"])
+def test_rest_filter_pager_with_reference_sheet_keeps_bind_order(load_table_factory, objdbca, sheet_type):
+    """
+    参照用シート(5, 6)で基準日時・他の検索条件と併用した場合に、プレースホルダとバインド値の
+    順序が一致し、LIMIT/OFFSETのバインド値が末尾になること
+    """
+    objmenu = load_table_factory(sheet_type, {'name': 'NAME'})
+    parameter = {'name': {'NORMAL': 'abc'}, 'base_datetime': {'NORMAL': BASE_DATETIME}}
+    pager = {'page': 2, 'per_page': 3}
+
+    objmenu.rest_filter(parameter, 'nomal', pager=pager)
+
+    table_name, where_str, bind_value_list = _get_select_args(objdbca)
+    assert where_str.count('%s') == len(bind_value_list)
+    assert bind_value_list == ['%abc%', BASE_DATETIME, 3, 3]
+    # ORDER BYはLIMITより前、かつ参照用の検索条件より後ろにあること
+    assert where_str.index('tbl.BASE_TIMESTAMP') < where_str.index('ORDER BY') < where_str.index('LIMIT')
+
+
+@pytest.mark.parametrize("mode", ['jnl', 'excel', 'inner'])
+def test_rest_filter_pager_is_ignored_for_other_modes(load_table_factory, objdbca, mode):
+    """
+    nomal以外のモードではpagerを指定しても無視されること(Excel出力等の内部処理への影響がないこと)
+    """
+    objmenu = load_table_factory('0')
+    # 履歴モードで参照されるメソッドをモックする
+    objmenu.get_view_name_jnl = MagicMock(return_value=TABLE_NAME + '_JNL')
+    objmenu.get_table_name_jnl = MagicMock(return_value=TABLE_NAME + '_JNL')
+    objmenu.get_rest_key = MagicMock(return_value='uuid')
+    pager = {'page': 2, 'per_page': 5}
+
+    objmenu.rest_filter({'JNL': 'uuid'} if mode == 'jnl' else {}, mode, pager=pager)
+
+    table_name, where_str, bind_value_list = _get_select_args(objdbca)
+    assert 'LIMIT' not in where_str
+    assert 'total_count' not in pager

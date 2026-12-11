@@ -32,11 +32,13 @@ class loadCollection():
         self.wsMongo = wsMongo
         self.load_table = load_table
 
-    def rest_filter(self, parameter, mode, objdbca):
+    def rest_filter(self, parameter, mode, objdbca, pager=None):
         """
             RESTAPI[filter]:メニューのレコード取得
             ARGS:
                 parameter:検索条件
+                pager:ページャー {'page': int, 'per_page': int}（modeが'mongo'のときのみ有効。Noneの場合は全件取得）
+                      指定時は pager['total_count'] に検索条件に合致する全件数を設定する
                 mode
                     mongo:本体
                     count:件数
@@ -67,7 +69,19 @@ class loadCollection():
             if mode in ['mongo']:
                 # 暫定対応でsortはなし（cosmosDBが非対応だから）v2.4.0
                 # tmp_result = self.wsMongo.collection(mondodb_collection_name).find(filter=where_str).sort(sort_key)
-                tmp_result = self.wsMongo.collection(mondodb_collection_name).find(filter=where_str)
+                if pager is not None:
+                    # ページャー指定時は_idで並び順を固定してskip/limitする（sortが無いとページ間で重複・欠落するため）
+                    # NOTE: 上記のとおり既存コードはcosmosDBのsort非対応のためsortなしとしている。_idでのsortがcosmosDBで動作するかは未確認
+                    mongo_collection = self.wsMongo.collection(mondodb_collection_name)
+                    # 全件数は with_total 指定時のみ取得する
+                    if pager.get('with_total'):
+                        pager['total_count'] = mongo_collection.count_documents(where_str)
+                    tmp_result = (mongo_collection.find(filter=where_str)
+                                  .sort('_id', 1)
+                                  .skip((pager['page'] - 1) * pager['per_page'])
+                                  .limit(pager['per_page']))
+                else:
+                    tmp_result = self.wsMongo.collection(mondodb_collection_name).find(filter=where_str)
                 result_list = collection.create_result(tmp_result, objdbca)
             elif mode in ['mongo_count']:
                 tmp_result = self.wsMongo.collection(mondodb_collection_name).count_documents(where_str)

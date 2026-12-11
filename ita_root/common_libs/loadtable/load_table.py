@@ -878,11 +878,13 @@ class loadTable():
         return result
 
     # [filter]:メニューのレコード取得
-    def rest_filter(self, parameter, mode='nomal', base64_file_flg=True):
+    def rest_filter(self, parameter, mode='nomal', base64_file_flg=True, pager=None):
         """
             RESTAPI[filter]:メニューのレコード取得
             ARGS:
                 parameter:検索条件
+                pager:ページャー {'page': int, 'per_page': int}（modeが'nomal'のときのみ有効。Noneの場合は全件取得）
+                      指定時は pager['total_count'] に検索条件に合致する全件数を設定する
                 mode
                     inner:内部処理用（IDColumn等は変換後の値、PasswordColumn等は暗号化された状態で返却）
                     input:内部処理用(DBにはいっている値をそのまま返却、PasswordColumn等は復号化された状態で返却)
@@ -1159,6 +1161,14 @@ class loadTable():
                     where_str = where_str + str_orderby
 
             if mode in ['inner', 'nomal', 'excel', 'jnl', 'excel_jnl', 'jnl_all', 'excel_jnl_all']:
+                # ページャー指定時（本体のnomalのみ）: 主キー順でLIMIT/OFFSETを付与する。全件数は with_total 指定時のみ取得する
+                # ORDER BYが無いとページ間でレコードの重複・欠落が起きるため、主キーで並び順を固定する
+                if pager is not None and mode == 'nomal':
+                    if pager.get('with_total'):
+                        pager['total_count'] = self.objdbca.table_count(table_name, where_str, bind_value_list)
+                    where_str = '{} ORDER BY `{}` LIMIT %s OFFSET %s'.format(where_str, primary_key)
+                    bind_value_list = list(bind_value_list) + [pager['per_page'], (pager['page'] - 1) * pager['per_page']]
+
                 # データ取得
                 tmp_result = self.objdbca.table_select(table_name, where_str, bind_value_list)
 

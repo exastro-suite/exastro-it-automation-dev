@@ -169,6 +169,74 @@ def _mask_export_file_data(objdbca, objmenu, result, journal=False):
             item['file'] = {}
 
 
+# ページャー指定時のデフォルト値と上限
+PAGER_DEFAULT_PER_PAGE = 100
+PAGER_MAX_PER_PAGE = 1000
+# page の上限。OFFSET(page * per_page)がDB側の上限を超えて想定外のエラーになることを防ぐ
+PAGER_MAX_PAGE = 1000000
+
+
+def make_pager(page=None, per_page=None, with_total=False):
+    """
+        ページャーパラメータの検証と生成
+        NOTE: API経由の場合、swaggerの minimum / maximum により connexion が先に 400 を返すため、
+              ここでのエラー(499-00201)は、swaggerの検証を通らない呼び出し(内部呼び出し等)に対する
+              二重の防御として残している
+        ARGS:
+            page: ページ番号(1始まり) / None
+            per_page: 1ページあたりの件数 / None
+            with_total: True の場合のみ、全件数(total_count)を数える。page / per_page が未指定の場合は無視される
+        RETRUN:
+            None(ページャー指定なし) or {'page': int, 'per_page': int, 'with_total': bool}
+    """
+    if page is None and per_page is None:
+        return None
+
+    values = {
+        'page': (page, 1),
+        'per_page': (per_page, PAGER_DEFAULT_PER_PAGE),
+    }
+    result = {'with_total': with_total is True}
+    for key, (value, default) in values.items():
+        if value is None or value == '':
+            result[key] = default
+            continue
+        try:
+            # bool(True/False)や小数(1.9など)はint()で黙って丸められるため、不正値として扱う
+            if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+                raise ValueError(value)
+            result[key] = int(value)
+        except (TypeError, ValueError):
+            result[key] = 0
+            value = str(value)
+        max_value = PAGER_MAX_PAGE if key == 'page' else PAGER_MAX_PER_PAGE
+        if result[key] < 1 or result[key] > max_value:
+            msg = g.appmsg.get_api_message("MSG-00038", [PAGER_MAX_PAGE, PAGER_MAX_PER_PAGE, key, value])
+            raise AppException("499-00201", [msg], [msg])  # noqa: F405
+
+    return result
+
+
+def make_pager_info(pager):
+    """
+        ページ指定時にレスポンスのトップレベルへ追加する、ページ情報を生成
+        ARGS:
+            pager: make_pager()の戻り値（with_total=Trueの場合は、rest_filter()の実行後でtotal_countが設定済みであること）
+        RETRUN:
+            {'page': int, 'per_page': int, 'total_count': int | None, 'total_pages': int | None}
+            with_total が指定されていない場合、total_count / total_pages は None（数えていないため不明）
+    """
+    per_page = pager['per_page']
+    total_count = pager.get('total_count')
+    total_pages = None if total_count is None else (total_count + per_page - 1) // per_page
+    return {
+        'page': pager['page'],
+        'per_page': per_page,
+        'total_count': total_count,
+        'total_pages': total_pages,
+    }
+
+
 def rest_count(objdbca, menu, filter_parameter):
     """
         メニューの件数取得
@@ -214,7 +282,7 @@ def rest_count(objdbca, menu, filter_parameter):
     return result
 
 
-def rest_filter(objdbca, menu, filter_parameter, base64_file_flg=True):
+def rest_filter(objdbca, menu, filter_parameter, base64_file_flg=True, pager=None):
     """
         メニューのレコード取得
         ARGS:
@@ -222,6 +290,7 @@ def rest_filter(objdbca, menu, filter_parameter, base64_file_flg=True):
             menu: メニュー string
             filter_parameter: 検索条件  {}
             base64_file_flg: ファイル有無（True:含める、False:含めない）
+            pager: make_pager()の戻り値（None:全件取得）。指定時は、全件数が pager['total_count'] に設定される
             wsMongo:DB接続クラス  MONGOConnectWs()
         RETRUN:
             statusCode, {}, msg
@@ -244,12 +313,12 @@ def rest_filter(objdbca, menu, filter_parameter, base64_file_flg=True):
         wsMongo = MONGOConnectWs()
         try:
             load_collection = loadCollection(wsMongo, objmenu)
-            status_code, result, msg = load_collection.rest_filter(filter_parameter, mode, objdbca)
+            status_code, result, msg = load_collection.rest_filter(filter_parameter, mode, objdbca, pager=pager)
         finally:
             wsMongo.disconnect()
 
     else:
-        status_code, result, msg = objmenu.rest_filter(filter_parameter, mode, base64_file_flg=base64_file_flg)
+        status_code, result, msg = objmenu.rest_filter(filter_parameter, mode, base64_file_flg=base64_file_flg, pager=pager)
 
     if status_code != '000-00000':
         log_msg_args = [msg]

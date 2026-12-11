@@ -214,6 +214,90 @@ class TestToolMenuFilter:
             menu_filter_tool.tool_menu_filter({"menu": MENU, "file": "yes"}, _payload())
 
 
+class TestToolMenuFilterPager:
+    """page / per_page(ページ指定)に関するテスト"""
+
+    def test_pager_params_are_forwarded_to_downstream(self, mock_flask_g, requests_mock):
+        # 正常系: page / per_page が指定された場合、ダウンストリームAPIへクエリパラメータとして
+        # 渡され、dataはレコードのリストのまま、トップレベルのpagerがそのまま返却されること
+        pager = {"page": 2, "per_page": 10, "total_count": None, "total_pages": None}
+        records = [{"parameter": {"a": 1}}]
+        requests_mock.post(_filter_url(), json={"data": records, "pager": pager}, status_code=200)
+
+        result = menu_filter_tool.tool_menu_filter({"menu": MENU, "page": 2, "per_page": 10}, _payload())
+
+        qs = requests_mock.last_request.qs
+        assert qs.get("page") == ["2"]
+        assert qs.get("per_page") == ["10"]
+        assert result["result"]["data"] == records
+        assert result["result"]["pager"] == pager
+
+    def test_only_per_page_is_forwarded(self, mock_flask_g, requests_mock):
+        # 境界値: per_pageだけの指定でも、指定したパラメータだけが渡されること(pageは補完しない)
+        requests_mock.post(_filter_url(), json={"data": [], "pager": {}}, status_code=200)
+
+        menu_filter_tool.tool_menu_filter({"menu": MENU, "per_page": 5}, _payload())
+
+        qs = requests_mock.last_request.qs
+        assert qs.get("per_page") == ["5"]
+        assert "page" not in qs
+
+    def test_without_pager_params_not_forwarded(self, mock_flask_g, requests_mock):
+        # 正常系: page / per_page が未指定の場合はクエリに含まれず、従来どおり全件のリストが返却されること
+        requests_mock.post(_filter_url(), json={"data": [{"parameter": {}}]}, status_code=200)
+
+        result = menu_filter_tool.tool_menu_filter({"menu": MENU}, _payload())
+
+        qs = requests_mock.last_request.qs
+        assert "page" not in qs
+        assert "per_page" not in qs
+        assert result["result"]["data"] == [{"parameter": {}}]
+        assert "pager" not in result["result"]
+
+    def test_pager_with_file_yes_converts_records_in_page(self, mock_flask_g, requests_mock, monkeypatch):
+        # 正常系: ページ指定とfile="yes"を併用した場合、dataのレコードがfileidに変換され、
+        # トップレベルのpagerは保持されること
+        monkeypatch.setattr(menu_filter_tool, "MENU_FILTER_FILE_RECORD_LIMIT", 5)
+        b64_content = base64.b64encode(b"hello").decode("ascii")
+        pager = {"page": 1, "per_page": 1, "total_count": None, "total_pages": None}
+        records = [{"parameter": {"f": "a.txt"}, "file": {"f": b64_content}}]
+        requests_mock.post(_filter_url(), json={"data": records, "pager": pager}, status_code=200)
+        mock_create = pytest.importorskip("unittest.mock").Mock(return_value={"file_id": "fileid_1"})
+        monkeypatch.setattr(menu_filter_tool, "create_attachment_file", mock_create)
+
+        result = menu_filter_tool.tool_menu_filter(
+            {"menu": MENU, "file": "yes", "page": 1, "per_page": 1}, _payload()
+        )
+
+        record = result["result"]["data"][0]
+        assert "file" not in record
+        assert record["fileid"] == {"f": "fileid_1"}
+        assert result["result"]["pager"] == pager
+
+    def test_pager_with_file_yes_exceeds_limit_omits_file_info(self, mock_flask_g, requests_mock, monkeypatch):
+        # 正常系: ページ指定時でも、ページ内の件数が上限を超える場合はfile情報が省略されること
+        monkeypatch.setattr(menu_filter_tool, "MENU_FILTER_FILE_RECORD_LIMIT", 1)
+        records = [{"parameter": {}, "file": {"f": "x"}}, {"parameter": {}, "file": {"f": "y"}}]
+        pager = {"page": 1, "per_page": 2, "total_count": None, "total_pages": None}
+        requests_mock.post(_filter_url(), json={"data": records, "pager": pager}, status_code=200)
+
+        result = menu_filter_tool.tool_menu_filter(
+            {"menu": MENU, "file": "yes", "page": 1, "per_page": 2}, _payload()
+        )
+
+        assert all(r["file"] == {} for r in result["result"]["data"])
+        assert "omitted" in result["message"]
+
+    def test_downstream_pager_error_raises_http_exception(self, mock_flask_g, requests_mock):
+        # 異常系: ダウンストリームAPIがページ指定の不正でエラーを返した場合、HTTPExceptionとなること
+        requests_mock.post(_filter_url(), json={"result": "499-00201", "message": "invalid pager"}, status_code=499)
+
+        with pytest.raises(HTTPException) as exc_info:
+            menu_filter_tool.tool_menu_filter({"menu": MENU, "page": 0}, _payload())
+
+        assert exc_info.value.status_code == 499
+
+
 class TestToolMenuFilterCount:
     def test_success(self, mock_flask_g, requests_mock):
         # 正常系: ダウンストリームAPIが200を返した場合、件数情報がresultにそのまま

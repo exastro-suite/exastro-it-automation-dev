@@ -37,7 +37,7 @@ def get_api_timestamp():
     return api_timestamp
 
 
-def make_response(data=None, msg="", result_code="000-00000", status_code=200, ts=None):
+def make_response(data=None, msg="", result_code="000-00000", status_code=200, ts=None, pager=None):
     """
     make http response
 
@@ -46,6 +46,8 @@ def make_response(data=None, msg="", result_code="000-00000", status_code=200, t
         msg: message
         result_code: xxx-xxxxx
         status_code: http status code
+        pager: ページ情報(dict)。ページ指定時のみ、成功時のレスポンスのトップレベルに"pager"として追加する
+               (Noneの場合は何も追加しない)
     Returns:
         (flask)response
     """
@@ -60,6 +62,8 @@ def make_response(data=None, msg="", result_code="000-00000", status_code=200, t
 
     if result_code == "000-00000":
         res_body["data"] = data
+        if pager is not None:
+            res_body["pager"] = pager
 
     log_status = "SUCCESS" if result_code == "000-00000" else "FAILURE"
 

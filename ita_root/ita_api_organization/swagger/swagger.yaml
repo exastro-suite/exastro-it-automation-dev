@@ -431,13 +431,46 @@ paths:
           example2:
             summary: ファイル取得あり
             value: '.../filter'
+      - name: page
+        in: query
+        description: ページ番号（1始まり）。page、per_pageのどちらも未指定の場合は全件を返却する。指定時はdataが指定ページのレコードのリストになり、トップレベルにpagerが付く
+        required: false
+        style: form
+        explode: true
+        schema:
+          maximum: 1000000
+          minimum: 1
+          type: integer
+        examples:
+          example1:
+            summary: 2ページ目を取得
+            value: '.../filter?page=2&per_page=100'
+      - name: per_page
+        in: query
+        description: 1ページあたりの件数（デフォルト100、最大1000）
+        required: false
+        style: form
+        explode: true
+        schema:
+          maximum: 1000
+          minimum: 1
+          type: integer
+      - name: with_total
+        in: query
+        description: trueを指定した場合のみ、ページ指定時に全件数（pager.total_count、pager.total_pages）を数えて返す。未指定またはfalseの場合は数えず、これらはnullになる。page、per_pageが未指定の場合は無視される
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           description: Success
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_6"
+                $ref: "#/components/schemas/menu_filter_response"
         "401":
           description: Unauthorized
           content:
@@ -496,6 +529,39 @@ paths:
           example2:
             summary: ファイル取得あり
             value: '.../filter'
+      - name: page
+        in: query
+        description: ページ番号（1始まり）。page、per_pageのどちらも未指定の場合は全件を返却する。指定時はdataが指定ページのレコードのリストになり、トップレベルにpagerが付く
+        required: false
+        style: form
+        explode: true
+        schema:
+          maximum: 1000000
+          minimum: 1
+          type: integer
+        examples:
+          example1:
+            summary: 2ページ目を取得
+            value: '.../filter?page=2&per_page=100'
+      - name: per_page
+        in: query
+        description: 1ページあたりの件数（デフォルト100、最大1000）
+        required: false
+        style: form
+        explode: true
+        schema:
+          maximum: 1000
+          minimum: 1
+          type: integer
+      - name: with_total
+        in: query
+        description: trueを指定した場合のみ、ページ指定時に全件数（pager.total_count、pager.total_pages）を数えて返す。未指定またはfalseの場合は数えず、これらはnullになる。page、per_pageが未指定の場合は無視される
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: boolean
+          default: false
       requestBody:
         content:
           application/json:
@@ -507,7 +573,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/inline_response_200_7"
+                $ref: "#/components/schemas/menu_filter_post_response"
         "401":
           description: Unauthorized
           content:
@@ -6486,6 +6552,49 @@ components:
             type: array
             items:
               $ref: "#/components/schemas/FILTER_PARAMETERS"
+    FILTER_PAGER:
+      type: object
+      description: ページ指定（page / per_page）時のみ、レスポンスのトップレベルに付くページ情報
+      properties:
+        page:
+          type: integer
+          description: 取得したページ番号
+        per_page:
+          type: integer
+          description: 1ページあたりの件数
+        total_count:
+          type: integer
+          nullable: true
+          description: 検索条件に合致する全件数。with_total=trueを指定した場合のみ数える（それ以外はnull）
+        total_pages:
+          type: integer
+          nullable: true
+          description: 全ページ数（該当0件の場合は0）。with_total=trueを指定した場合のみ数える（それ以外はnull）
+    menu_filter_response:
+      allOf:
+      - $ref: "#/components/schemas/responseOk"
+      - type: object
+        properties:
+          data:
+            type: array
+            items:
+              $ref: "#/components/schemas/FILTER_PARAMETERS"
+          pager:
+            $ref: "#/components/schemas/FILTER_PAGER"
+    menu_filter_post_response:
+      type: object
+      properties:
+        result:
+          type: string
+          example: 000-00000
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/FILTER_PARAMETERS"
+        pager:
+          $ref: "#/components/schemas/FILTER_PAGER"
+        message:
+          type: string
     menu_filter_body:
       properties:
         rest_key_name:

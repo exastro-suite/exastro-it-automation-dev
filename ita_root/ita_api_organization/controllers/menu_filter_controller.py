@@ -67,7 +67,7 @@ def get_filter_count(organization_id, workspace_id, menu):  # noqa: E501
 
 
 @api_filter
-def get_filter(organization_id, workspace_id, menu, file=None):  # noqa: E501
+def get_filter(organization_id, workspace_id, menu, file=None, page=None, per_page=None, with_total=None):  # noqa: E501
     """get_filter
 
     レコードを全件取得する # noqa: E501
@@ -80,6 +80,12 @@ def get_filter(organization_id, workspace_id, menu, file=None):  # noqa: E501
     :type menu: str
     :param file: ファイルデータ指定
     :type file: str
+    :param page: ページ番号（1始まり）。page/per_page未指定の場合は全件取得
+    :type page: int
+    :param per_page: 1ページあたりの件数
+    :type per_page: int
+    :param with_total: Trueの場合のみ、ページ指定時に全件数(total_count)を数えて返す
+    :type with_total: bool
 
     :rtype: InlineResponse2003
     """
@@ -106,13 +112,20 @@ def get_filter(organization_id, workspace_id, menu, file=None):  # noqa: E501
         if file == 'no':
             base64_file_flg = False;
 
+        # ページャー指定（未指定の場合はNone: 全件取得）
+        pager = menu_filter.make_pager(page, per_page, with_total)
+
         filter_parameter = {}
-        result_data = menu_filter.rest_filter(objdbca, menu, filter_parameter, base64_file_flg=base64_file_flg)
+        result_data = menu_filter.rest_filter(objdbca, menu, filter_parameter, base64_file_flg=base64_file_flg, pager=pager)
 
     except Exception as e:
         raise e
     finally:
         objdbca.db_disconnect()
+
+    # ページ指定時のみ、data(レコードのリスト)とは別に、トップレベルにpagerを返す
+    if pager is not None:
+        return result_data, "", "000-00000", 200, None, menu_filter.make_pager_info(pager)
     return result_data,
 
 
@@ -165,7 +178,7 @@ def get_journal(organization_id, workspace_id, menu, uuid, file=None):  # noqa: 
 
 
 @api_filter
-def post_filter(organization_id, workspace_id, menu, body=None, file=None):  # noqa: E501
+def post_filter(organization_id, workspace_id, menu, body=None, file=None, page=None, per_page=None, with_total=None):  # noqa: E501
     """post_filter
 
     検索条件を指定し、レコードを取得する # noqa: E501
@@ -180,6 +193,12 @@ def post_filter(organization_id, workspace_id, menu, body=None, file=None):  # n
     :type body: dict | bytes
     :param file: ファイルデータ指定
     :type file: str
+    :param page: ページ番号（1始まり）。page/per_page未指定の場合は全件取得
+    :type page: int
+    :param per_page: 1ページあたりの件数
+    :type per_page: int
+    :param with_total: Trueの場合のみ、ページ指定時に全件数(total_count)を数えて返す
+    :type with_total: bool
 
     :rtype: InlineResponse2005
     """
@@ -212,13 +231,20 @@ def post_filter(organization_id, workspace_id, menu, body=None, file=None):  # n
         if file == 'no':
             base64_file_flg = False;
 
+        # ページャー指定（未指定の場合はNone: 全件取得）
+        pager = menu_filter.make_pager(page, per_page, with_total)
+
         # メニューのカラム情報を取得
-        result_data = menu_filter.rest_filter(objdbca, menu, filter_parameter, base64_file_flg=base64_file_flg)
+        result_data = menu_filter.rest_filter(objdbca, menu, filter_parameter, base64_file_flg=base64_file_flg, pager=pager)
 
     except Exception as e:
         raise e
     finally:
         objdbca.db_disconnect()
+
+    # ページ指定時のみ、data(レコードのリスト)とは別に、トップレベルにpagerを返す
+    if pager is not None:
+        return result_data, "", "000-00000", 200, None, menu_filter.make_pager_info(pager)
     return result_data,
 
 

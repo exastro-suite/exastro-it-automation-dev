@@ -50,6 +50,33 @@ get:
         example2:
           summary: ファイル取得あり
           value: .../filter
+    - name: page
+      in: query
+      description: ページ番号（1始まり）。page、per_pageのどちらも未指定の場合は全件を返却する。指定時はdataが指定ページのレコードのリストになり、トップレベルにpagerが付く
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000000
+      examples:
+        example1:
+          summary: 2ページ目を取得
+          value: .../filter?page=2&per_page=100
+    - name: per_page
+      in: query
+      description: 1ページあたりの件数（デフォルト100、最大1000）
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+    - name: with_total
+      in: query
+      description: trueを指定した場合のみ、ページ指定時に全件数（pager.total_count、pager.total_pages）を数えて返す。未指定またはfalseの場合は数えず、これらはnullになる。page、per_pageが未指定の場合は無視される
+      required: false
+      schema:
+        type: boolean
+        default: false
   responses:
     '200':
       description: Success
@@ -61,10 +88,11 @@ get:
               - type: object
                 properties:
                   data:
-                    type: object
-                    items: {
-                      $ref: '../schemas/filter.parameters.yaml',
-                    }
+                    type: array
+                    items:
+                      $ref: '../schemas/filter.parameters.yaml'
+                  pager:
+                    $ref: '../schemas/filter.pager.yaml'
     '401':
       description: Unauthorized
       content:
@@ -115,6 +143,33 @@ post:
         example2:
           summary: ファイル取得あり
           value: .../filter
+    - name: page
+      in: query
+      description: ページ番号（1始まり）。page、per_pageのどちらも未指定の場合は全件を返却する。指定時はdataが指定ページのレコードのリストになり、トップレベルにpagerが付く
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000000
+      examples:
+        example1:
+          summary: 2ページ目を取得
+          value: .../filter?page=2&per_page=100
+    - name: per_page
+      in: query
+      description: 1ページあたりの件数（デフォルト100、最大1000）
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+    - name: with_total
+      in: query
+      description: trueを指定した場合のみ、ページ指定時に全件数（pager.total_count、pager.total_pages）を数えて返す。未指定またはfalseの場合は数えず、これらはnullになる。page、per_pageが未指定の場合は無視される
+      required: false
+      schema:
+        type: boolean
+        default: false
   requestBody:
     content:
       application/json:
@@ -136,9 +191,11 @@ post:
                 type: string
                 example: 000-00000
               data:
-                items: {
-                  $ref: '../schemas/filter.parameters.yaml',
-                }
+                type: array
+                items:
+                  $ref: '../schemas/filter.parameters.yaml'
+              pager:
+                $ref: '../schemas/filter.pager.yaml'
               message:
                 type: string
     '401':

@@ -20,7 +20,11 @@ ITAメニューフィルターツール ("menu-filter" / "menu-filter-count")
 実行に特別な権限は不要なため、@tool デコレーターの required_roles /
 required_menu は指定していない(誰でも実行可能)。
   - menu-filter       : menu(メニュー名)・filter_conditions(検索条件、任意)・
-    file(ファイル取得指定、任意)を受け取り、該当レコードを返す。
+    file(ファイル取得指定、任意)・page / per_page(ページ指定、任意)を受け取り、
+    該当レコードを返す。page / per_page を指定した場合は、指定したページの
+    レコードのみを返し、結果のトップレベルに"pager"(ページ情報)が付く
+    (dataは常にレコードのリスト。未指定の場合は従来どおり全件を返し、
+    "pager"は付かない)。
     file="yes"かつレコード件数がMENU_FILTER_FILE_RECORD_LIMIT以下の場合、
     各レコードのfile列(Base64本体)をT_AI_ATTACHMENT_FILEへ登録した上で
     file_idに置き換えたfileidを返す(maintenance-allツールへそのまま
@@ -44,8 +48,12 @@ access, so no special permission is required to run it; the @tool
 decorator's required_roles / required_menu are left unset (callable by
 anyone).
   - menu-filter       : accepts menu (menu name), filter_conditions (search
-    conditions, optional) and file (file acquisition mode, optional), and
-    returns the matching records. When file="yes" and the record count is
+    conditions, optional), file (file acquisition mode, optional) and
+    page / per_page (paging, optional), and returns the matching records.
+    When page / per_page is given, only that page of records is returned and
+    the result gets a top-level "pager" (paging info); data is always the list
+    of records (without them, all records are returned and no "pager" is
+    added, as before). When file="yes" and the record count is
     within MENU_FILTER_FILE_RECORD_LIMIT, each record's file column
     (raw Base64 content) is registered into T_AI_ATTACHMENT_FILE and
     replaced by a fileid entry (file_id), in the shape maintenance-all's
@@ -96,7 +104,11 @@ _DEFAULT_FILE_MIME_TYPE = "application/octet-stream"
     name="menu-filter",
     description=(
         "Get records from an ITA menu by specifying search conditions. Discarded records "
-        "(discard=1) are excluded by default unless a 'discard' condition is explicitly given."
+        "(discard=1) are excluded by default unless a 'discard' condition is explicitly given. "
+        "All matching records are returned unless 'page' / 'per_page' is specified; for menus that may have many "
+        "records, check the count with `menu-filter-count` first and fetch with 'page' / 'per_page' to avoid "
+        "oversized responses (the response then contains a top-level 'pager' with page / per_page; "
+        "the total count is not included, use `menu-filter-count` for it). "
         "When specifying filter_conditions, refer to `tool-reference/menu-filter.md` using the `get-document` tool."
     ),
     input_schema={
@@ -123,6 +135,22 @@ _DEFAULT_FILE_MIME_TYPE = "application/octet-stream"
                     "input 'fileid') instead of raw Base64 content; otherwise file information is omitted."
                 ),
                 "enum": ["yes", "no"]
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000,
+                "description": (
+                    "Page number (starting from 1). When 'page' or 'per_page' is specified, only that page is "
+                    "returned and the response gets a top-level 'pager' {page, per_page} "
+                    "(data is still the list of records). If only 'per_page' is given, page defaults to 1."
+                )
+            },
+            "per_page": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000,
+                "description": "Number of records per page (default 100 when 'page' is given, max 1000)."
             }
         },
         "required": ["menu"]
@@ -143,6 +171,8 @@ def tool_menu_filter(arguments: dict, payload: dict) -> dict:
             - file (str, optional): ファイル取得指定("yes"/"no"、
                 デフォルト: "no") / file acquisition mode ("yes"/"no",
                 default: "no")
+            - page (int, optional): ページ番号(1始まり) / page number (starting from 1)
+            - per_page (int, optional): 1ページあたりの件数 / records per page
         payload (dict): 呼び出しコンテキスト情報
             - organization_id (str): オーガナイゼーションID / organization id
             - workspace_id (str): ワークスペースID / workspace id
@@ -150,7 +180,10 @@ def tool_menu_filter(arguments: dict, payload: dict) -> dict:
 
     Returns:
         dict: レコード取得結果
-            - result: APIレスポンスの取得されたレコード / the records returned by the API
+            - result: APIレスポンスの取得されたレコード。page / per_page 指定時は
+                トップレベルに"pager"(page, per_page)が付く /
+                the records returned by the API. When page / per_page is given,
+                a top-level "pager" (page, per_page) is added
             - message (str): 処理結果メッセージ / result message
             - organization_id (str): オーガナイゼーションID / organization id
             - workspace_id (str): ワークスペースID / workspace id
@@ -168,6 +201,8 @@ def tool_menu_filter(arguments: dict, payload: dict) -> dict:
     menu = arguments.get("menu", "")
     filter_conditions = arguments.get("filter_conditions") or {}
     file_param = arguments.get("file")
+    page = arguments.get("page")
+    per_page = arguments.get("per_page")
 
     if not menu:
         raise Exception("menu is required")
@@ -211,6 +246,15 @@ def tool_menu_filter(arguments: dict, payload: dict) -> dict:
     params = {}
     if file_param != "yes":
         params["file"] = "no"
+    # page / per_page が指定された場合のみ、ダウンストリームAPIへページ指定を渡す
+    # (未指定の場合は従来どおり全件取得)。値の検証はダウンストリームAPI側で行う
+    #
+    # Pass paging to the downstream API only when page / per_page is given
+    # (otherwise all records are fetched as before). Validation is done by the downstream API
+    if page is not None:
+        params["page"] = page
+    if per_page is not None:
+        params["per_page"] = per_page
 
     # ITAのAPIへレコード取得のPOSTリクエストを送信する
     # Send a POST request to ITA's API to fetch the records
