@@ -108,14 +108,16 @@ import json
 from unittest.mock import MagicMock, patch
 from flask import g
 
-from libs.export_import import (
+from common_libs.common.menu_permission import (
     _get_permitted_menu_id_list,
     EXPORT_PRIVILEGE_LIST,
     IMPORT_PRIVILEGE_LIST,
     check_export_menu_permission,
     check_import_menu_permission,
-    get_menu_export_list,
     get_denied_menu_rest_set,
+)
+from libs.export_import import (
+    get_menu_export_list,
     get_excel_bulk_export_list
 )
 from libs.menu_filter import _check_export_download_permission, _mask_export_file_data, rest_filter, rest_filter_journal

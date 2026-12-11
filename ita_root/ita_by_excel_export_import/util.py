@@ -21,6 +21,7 @@ from common_libs.common import *  # noqa: F403
 from common_libs.common.dbconnect import DBConnectWs
 from common_libs.common import storage_access
 from common_libs.common.util import get_iso_datetime, arrange_stacktrace_format
+from common_libs.common.menu_permission import check_menu_info  # noqa: F401
 
 
 """
@@ -252,27 +253,6 @@ def registerResultFile(taskId, objdbca):
         return False
 
     return True
-
-def check_menu_info(menu, wsdb_istc=None):
-    """
-    check_menu_info
-
-    Arguments:
-        menu: menu_name_rest
-        wsdb_istc: (class)DBConnectWs Instance
-    Returns:
-        (dict)T_COMN_MENUの該当レコード
-    """
-    if not wsdb_istc:
-        wsdb_istc = DBConnectWs(g.get('WORKSPACE_ID'))  # noqa: F405
-
-    menu_record = wsdb_istc.table_select('T_COMN_MENU', 'WHERE `MENU_NAME_REST` = %s AND `DISUSE_FLAG` = %s', [menu, 0])
-    if not menu_record:
-        log_msg_args = [menu]
-        api_msg_args = [menu]
-        raise AppException("499-00002", log_msg_args, api_msg_args)  # noqa: F405
-
-    return menu_record
 
 def check_sheet_type(menu, sheet_type_list, wsdb_istc=None):
     """

@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Exastro IT Automation API (System Management)
   description: Exastro IT Automation API for System Manager
-  version: "2.10.1"
+  version: "2.11.0"
 
 servers:
   - url: "https://{host}"
@@ -43,6 +43,8 @@ tags:
     description: バックヤード実行状態一括取得
   - name: Menu Info
     description: メニュー情報の取得(Exastro Platform連携用) ※利用不可
+  - name: Sync Workspace
+    description: ワークスペース間同期(Exastro Platform連携用) ※利用不可
   - name: InternalHealthCheckService
     description: ヘルスチェックに関する操作(内部用)
 
@@ -406,6 +408,385 @@ paths:
                     example: 000-00000
                   message:
                     type: string
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ERROR_TEMPLATE'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ERROR_TEMPLATE'
+
+  /api/organizations/{organization_id}/sync/workspace:
+    get:
+      tags:
+        - Sync Workspace
+      description: ワークスペース間の同期履歴の一覧を取得する(登録日時の新しい順)。クエリパラメータを指定した場合は、すべての条件に一致するものだけを返す
+      operationId: syncWorkspaceList
+      x-openapi-router-controller: controllers.sync_workspace_controller
+      parameters:
+        - name: organization_id
+          in: path
+          description: organizationID
+          required: true
+          schema:
+            type: string
+        - name: sync_id
+          in: query
+          description: ワークスペース間の同期履歴のID(完全一致)
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: 'ステータス(完全一致) 1: 実行待ち / 2: エクスポート中 / 3: エクスポート完了 / 4: エクスポート完了(異常) / 5: インポート中 / 6: インポート完了 / 7: インポート完了(異常)'
+          required: false
+          schema:
+            type: string
+        - name: from_workspace_id
+          in: query
+          description: 同期元のワークスペースID(完全一致)
+          required: false
+          schema:
+            type: string
+        - name: to_workspace_id
+          in: query
+          description: 同期先のワークスペースID(完全一致)
+          required: false
+          schema:
+            type: string
+        - name: execution_user
+          in: query
+          description: 登録したユーザー(完全一致)
+          required: false
+          schema:
+            type: string
+        - name: workspace_id
+          in: query
+          description: ワークスペースID(同期元または同期先が一致)
+          required: false
+          schema:
+            type: string
+        - name: execution_no
+          in: query
+          description: 実行No(エクスポートまたはインポートの実行Noが一致)
+          required: false
+          schema:
+            type: string
+        - name: register_timestamp_from
+          in: query
+          description: 登録日時の範囲(開始。この日時を含む。ISO 8601形式)
+          required: false
+          schema:
+            type: string
+            example: '2025-01-01T00:00:00Z'
+        - name: register_timestamp_to
+          in: query
+          description: 登録日時の範囲(終了。この日時を含む。ISO 8601形式)
+          required: false
+          schema:
+            type: string
+            example: '2025-01-31T23:59:59Z'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+                    example: 000-00000
+                  message:
+                    type: string
+                    example: SUCCESS
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sync_id:
+                          type: string
+                          description: ワークスペース間の同期履歴のID
+                        status:
+                          type: string
+                          description: 'ステータス(1: 実行待ち / 2: エクスポート中 / 3: エクスポート完了 / 4: エクスポート完了(異常) / 5: インポート中 / 6: インポート完了 / 7: インポート完了(異常))'
+                        from_workspace_id:
+                          type: string
+                          description: 同期元のワークスペースID
+                        to_workspace_id:
+                          type: string
+                          description: 同期先のワークスペースID
+                        mode:
+                          type: string
+                          description: '1: 環境移行 / 2: 時刻指定'
+                        specified_timestamp:
+                          type: string
+                          nullable: true
+                          description: 指定時刻(modeが2の場合)
+                          example: YYYY/MM/DD hh:mm
+                        abolished_type:
+                          type: string
+                          description: '1: 廃止を含む / 2: 廃止を除く'
+                        journal_type:
+                          type: string
+                          description: '1: 履歴あり / 2: 履歴なし'
+                        file_name:
+                          type: string
+                          nullable: true
+                          description: エクスポートしたファイル名(kym)
+                        export_execution_no:
+                          type: string
+                          nullable: true
+                          description: エクスポートの実行No
+                        import_execution_no:
+                          type: string
+                          nullable: true
+                          description: インポートの実行No
+                        execution_user:
+                          type: string
+                          description: 登録したユーザー
+                        note:
+                          type: string
+                          nullable: true
+                          description: 備考(異常終了時の理由など)
+                        register_timestamp:
+                          type: string
+                          description: 登録日時
+                        last_update_timestamp:
+                          type: string
+                          description: 最終更新日時
+                        last_update_user:
+                          type: string
+                          description: 最終更新者
+                        menu:
+                          type: array
+                          description: 同期の対象メニュー
+                          items:
+                            type: string
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ERROR_TEMPLATE'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ERROR_TEMPLATE'
+    post:
+      tags:
+        - Sync Workspace
+      description: ワークスペース間の同期を実行する
+      operationId: syncWorkspaceCreate
+      x-openapi-router-controller: controllers.sync_workspace_controller
+      parameters:
+        - name: organization_id
+          in: path
+          description: organizationID
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - from_workspace_id
+                - to_workspace_id
+                - mode
+                - abolished_type
+                - journal_type
+                - menu
+              properties:
+                from_workspace_id:
+                  type: string
+                  description: 同期元のワークスペースID
+                  example: from_workspace
+                to_workspace_id:
+                  type: string
+                  description: 同期先のワークスペースID
+                  example: to_workspace
+                mode:
+                  type: string
+                  example: '1: 環境移行 / 2: 時刻指定'
+                abolished_type:
+                  type: string
+                  example: '1: 廃止を含む / 2: 廃止を除く'
+                journal_type:
+                  type: string
+                  description: 省略時は1
+                  example: '1: 履歴あり / 2: 履歴なし'
+                specified_timestamp:
+                  type: string
+                  description: modeが2の場合は必須
+                  example: YYYY/MM/DD hh:mm
+                menu:
+                  type: array
+                  items:
+                    type: string
+                  example:
+                    - system_settings
+                    - menu_group_list
+                    - menu_list
+                    - <menu_name_rest 1>
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+                    example: 000-00000
+                  message:
+                    type: string
+                    example: SUCCESS
+                  data:
+                    type: object
+                    properties:
+                      sync_id:
+                        type: string
+                        description: ワークスペース同期履歴のID
+                      status:
+                        type: string
+                        description: ステータス(1:実行待ち)
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ERROR_TEMPLATE'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ERROR_TEMPLATE'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ERROR_TEMPLATE'
+
+  /api/organizations/{organization_id}/sync/workspace/journal/{sync_id}:
+    get:
+      tags:
+        - Sync Workspace
+      description: ワークスペース間の同期履歴の変更履歴を、IDを指定して取得する(変更日時の新しい順)。該当する履歴が無い場合は空のリストを返す
+      operationId: syncWorkspaceJournal
+      x-openapi-router-controller: controllers.sync_workspace_controller
+      parameters:
+        - name: organization_id
+          in: path
+          description: organizationID
+          required: true
+          schema:
+            type: string
+        - name: sync_id
+          in: path
+          description: ワークスペース間の同期履歴のID
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+                    example: 000-00000
+                  message:
+                    type: string
+                    example: SUCCESS
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sync_id:
+                          type: string
+                          description: ワークスペース間の同期履歴のID
+                        status:
+                          type: string
+                          description: 'ステータス(1: 実行待ち / 2: エクスポート中 / 3: エクスポート完了 / 4: エクスポート完了(異常) / 5: インポート中 / 6: インポート完了 / 7: インポート完了(異常))'
+                        from_workspace_id:
+                          type: string
+                          description: 同期元のワークスペースID
+                        to_workspace_id:
+                          type: string
+                          description: 同期先のワークスペースID
+                        mode:
+                          type: string
+                          description: '1: 環境移行 / 2: 時刻指定'
+                        specified_timestamp:
+                          type: string
+                          nullable: true
+                          description: 指定時刻(modeが2の場合)
+                          example: YYYY/MM/DD hh:mm
+                        abolished_type:
+                          type: string
+                          description: '1: 廃止を含む / 2: 廃止を除く'
+                        journal_type:
+                          type: string
+                          description: '1: 履歴あり / 2: 履歴なし'
+                        file_name:
+                          type: string
+                          nullable: true
+                          description: エクスポートしたファイル名(kym)
+                        export_execution_no:
+                          type: string
+                          nullable: true
+                          description: エクスポートの実行No
+                        import_execution_no:
+                          type: string
+                          nullable: true
+                          description: インポートの実行No
+                        execution_user:
+                          type: string
+                          description: 登録したユーザー
+                        note:
+                          type: string
+                          nullable: true
+                          description: 備考(異常終了時の理由など)
+                        register_timestamp:
+                          type: string
+                          description: 登録日時
+                        last_update_timestamp:
+                          type: string
+                          description: 最終更新日時
+                        last_update_user:
+                          type: string
+                          description: 最終更新者
+                        menu:
+                          type: array
+                          description: 同期の対象メニュー
+                          items:
+                            type: string
+                        journal_seq_no:
+                          type: string
+                          description: 変更履歴のシーケンスNo
+                        journal_reg_datetime:
+                          type: string
+                          description: 変更日時
+                        journal_action_class:
+                          type: string
+                          description: 変更種別(INSERT / UPDATE など)
         '401':
           description: Unauthorized
           content:
