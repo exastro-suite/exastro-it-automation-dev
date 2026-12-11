@@ -539,7 +539,7 @@ setup() {
     db.$.target.addClass('dashboard-loading');
     
     // DashBoardデータの読み込み
-    fn.fetch('/user/dashboard/').then(function( result ){
+    return fn.fetch('/user/dashboard/').then(function( result ){
         db.info = result;        
         
         // Widget import list
@@ -551,7 +551,7 @@ setup() {
             fileList.push( widgetScript );
         }
 
-        Promise.all( importList ).then(function( importWidget ){        
+        return Promise.all( importList ).then(function( importWidget ){        
             const scriptLength = importWidget.length;
             for ( let i = 0; i < scriptLength; i++ ) {
                 db.scripts[ fileList[i] ] = importWidget[i];

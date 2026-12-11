@@ -295,7 +295,8 @@ setPopup( flag ) {
 getContext() {
     const info = this.info,
           menu = info?.menu_info;
-    if ( !menu ) return '';
+    // ダッシュボード（メニュー情報を持たず、widget を持つ）
+    if ( !menu ) return ( info?.widget )? this.getDashboardContext(): '';
 
     const val = ( v ) => String( v ?? '').replace(/\s+/g, ' ').trim(),
           cut = ( v, n ) => { const t = val( v ); return ( t.length > n )? `${t.slice( 0, n )}…`: t; };
@@ -334,6 +335,48 @@ getContext() {
             lines.push(`  - ${cut( c.column_name, 60 )} | ${val( c.column_name_rest )} | ${val( c.column_type )} | ${flags.join(',')} | ${cut( c.column_group_name, 60 )} | ${cut( c.description, 120 )}`);
         }
         if ( columns.length > maxColumns ) lines.push(`  - ... (${columns.length - maxColumns} more columns omitted)`);
+    }
+    return lines.join('\n');
+}
+// ダッシュボードの説明と、配置されている Widget を、LLMへ渡すテキストにする。
+// 詳細な使い方は RAG（search-docs）に任せる。RAG の埋め込みモデルは英語中心で、
+// 日本語のクエリでは該当文書に届かないため、検索に使う英語のクエリを明示する。
+getDashboardContext() {
+    // Widget 名は画面表示と同じ多言語メッセージを使う（日本語UIなら日本語名で案内させるため）
+    const widgetInfo = {
+        0: [ getMessage.FTE08001, 'panels of the installed menu groups (cannot be deleted)'],
+        1: [ getMessage.FTE08009, 'a user-made set of menu groups, separate from the main menu'],
+        10: [ getMessage.FTE08011, 'a user-made list of links'],
+        100: [ getMessage.FTE08018, 'pie chart of the number of Movements per orchestrator'],
+        101: [ getMessage.FTE08020, 'pie chart of Conductor executions by status'],
+        102: [ getMessage.FTE08023, 'pie chart of Conductor executions by result status'],
+        200: [ getMessage.FTE08026, 'daily bar chart of Conductor execution history'],
+        300: [ getMessage.FTE08030, 'Conductors in the "not executed (reserved)" status'],
+        500: [ getMessage.FTE08040, 'a pasted image']
+    },
+    widgetText = Object.values( widgetInfo ).map( ([ name, desc ]) => `${name}: ${desc}`);
+    // Widget が未保存の場合は初期配置（メニューグループ・Movement・作業状況・作業結果・作業履歴）
+    const defaultIds = [ 0, 100, 101, 102, 200 ],
+          saved = Object.values( this.info?.widget ?? {}),
+          ids = saved.length? saved.map( w => Number( w.widget_id ) ): defaultIds,
+          shown = saved.length? saved.filter( w => w.display !== 'hide'): saved,
+          lines = [
+            '[Context: the user is looking at the Dashboard (main menu / top page) of Exastro IT Automation right now.',
+            'Expressions such as "this screen", "here" or "the dashboard" refer to this page.',
+            'The Dashboard is not a menu: it has no records or columns. It shows Widgets whose content and layout',
+            'each user can customize (add / edit / delete / move, reset to default) in edit mode.',
+            'Always call each Widget by the exact name listed below (the name shown on the screen), and never translate or rename it.',
+            'The numbers and charts shown on the screen are not included.',
+            'For usage details (editing, Widget settings), call the search-docs tool with the ENGLISH query',
+            '"dashboard widget configuration" (the document index is English; Japanese queries do not find it),',
+            'and read manual/manuals/it_automation_base/dashboard.md with get-document if needed.]',
+            `- URL: ${location.pathname}${location.search}`,
+            `- Widgets available: ${widgetText.join('; ')}`,
+            `- Widgets placed by this user${saved.length? '': ' (default layout, not customized)'}: `
+              + ( ids.map( id => widgetInfo[ id ]?.[0] ).filter( Boolean ).join(', ') || '(none)')
+          ];
+    if ( saved.length && shown.length !== saved.length ) {
+        lines.push(`- ${saved.length - shown.length} placed Widget(s) are set to hidden.`);
     }
     return lines.join('\n');
 }
