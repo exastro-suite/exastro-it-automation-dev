@@ -2047,7 +2047,10 @@ dashboard() {
 
     fn.loadAssets( assets ).then(function(){
         const dashboard =  new Dashboard('#content');
-        dashboard.setup();
+        dashboard.setup().then(function(){
+            // ダッシュボードのAPIの結果でAIアシスタントが使えるか判定する
+            mn.aiAssistantDrawer( dashboard.info );
+        });
 
         mn.onReady();
     });
@@ -2151,15 +2154,16 @@ eventFlow() {
 //   AIアシスタント（全メニュー共通のドロワー）
 //
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-aiAssistantDrawer() {
+// info: メニュー情報（ダッシュボードの場合はダッシュボード情報）
+aiAssistantDrawer( info = this.info ) {
     const mn = this;
     // 無効なオーガナイゼーション、iframe表示、AIアシスタントメニュー自身（29）では出さない
-    if ( !mn.info?.ai_assistant?.enabled ) return;
+    if ( !info?.ai_assistant?.enabled ) return;
     if ( mn.mode !== 'window' ) return;
-    if ( mn.info.menu_info?.sheet_type === '29') return;
+    if ( info.menu_info?.sheet_type === '29') return;
     if ( typeof AiAssistantDrawer !== 'function') return;
 
-    new AiAssistantDrawer( mn.info ).setup();
+    new AiAssistantDrawer( info ).setup();
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
