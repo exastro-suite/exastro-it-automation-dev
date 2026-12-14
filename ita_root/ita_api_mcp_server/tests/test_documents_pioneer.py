@@ -32,6 +32,8 @@ LANGUAGES = ("ja", "en")
 
 PIONEER_DOCUMENTS = (
     "menu-reference/pioneer_scenario_building.md",
+    "tool-reference/maintenance-all.md",
+    "tool-reference/driver-control.md",
 )
 
 REFERENCE_PATTERN = re.compile(r"`((?:[A-Za-z0-9_\-]+/)+[A-Za-z0-9_\-]+\.md)`")

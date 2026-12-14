@@ -34,6 +34,7 @@
 ```
 
 ## How to use
+- Ansible-Pioneerのメニュー（`os_type_master`、`dialog_type_list`、`dialog_files`、`movement_list_ansible_pioneer`、`movement_dialogue_type_link`、`subst_value_auto_reg_setting_ansible_pioneer`、またはPioneerのパラメータシート）に書き込む前に、`get-document`ツールで`menu-reference/pioneer_scenario_building.md`を取得し、そこに書かれた進め方（対象の確認・事前の表示・承認の取り方）に従うこと。
 - `list-menu-info`ツールを使用してメニュー項目の属性を事前に取得し、それらの属性に従って項目の値を指定します
 - `list-menu-info` ツールの結果に `column_type` が `IDColumn` のメニュー項目が含まれている場合、`list-menu-info-pulldown` ツールで指定できる値を取得します
 - 更新、破棄、復元、削除操作を実行する際には、楽観的ロックが使用されます。そのため、`menu-filter`ツールを使用してレコードを取得し、`records[].parameter`に渡してください（注：検証は`last_update_date_time`を使用して行われます）
