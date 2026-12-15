@@ -60,6 +60,16 @@ Before asking for approval, present the following together.
 - When the user specifies, in concrete terms, what to show and in what order — e.g. "show me the target devices and the values before executing", "confirm with me, then execute" — do not collapse this into a single approval prompt. Actually present the specified content (the list of target hosts, and the commands/values themselves that will be issued) **as its own step first**, and only then ask via `ask_user_choice` whether it's OK to execute. Carry out these two steps exactly as given.
 - Do not turn "confirm, then execute" into "just ask whether it's OK to execute". Do not execute while skipping an item that was supposed to be shown, and then apologize for the omission after the fact — the display must be completed before execution.
 - When there are multiple target hosts (e.g. multiple load balancers) and the values issued differ per host, show them as a per-host table.
+- **"The commands/values that will be issued" must include not just the parameter sheet value (e.g. an IP address) but that value substituted into the actual command string written in the dialog file's `exec:` lines (e.g. "lb member add «the IP address value being set»").** Do not show only the parameter and omit the literal string that will actually be sent to the device.
+- **Show this in the same response as, and immediately before, the `ask_user_choice` that asks whether it's OK to execute.** Even if you already showed it earlier in the conversation, do not just refer back to it ("with the above content") at the point of the execution confirmation — other exchanges (such as registering records) in between make it simple for the user to lose track of it. If you said you would show it later, you must actually show it in the response where you ask for execution confirmation, not before.
+- **The tool_use that calls `ask_user_choice` to ask whether it's OK to execute must always be preceded, in the same response, by a text block listing the commands.** Do not settle for a table of values or a summary alone — write out the literal command string with the actual value substituted into the dialog file's `exec:` line. Example (adding a new IP address «the IP being added» to 5 hosts; what to show immediately before the execution confirmation):
+
+  | Host | Command sent |
+  |---|---|
+  | lb-a-1 / lb-a-2 / lb-a-3 (OS_A) | `lb member add «the IP being added»` |
+  | lb-b-1 / lb-b-2 (OS_B) | `lb-member add «the IP being added»` |
+
+  Write this table, then ask via `ask_user_choice` whether it's OK to execute with the above content. Do not call `ask_user_choice` alone without writing the table.
 
 ### 7. What a dry run does and does not confirm
 
