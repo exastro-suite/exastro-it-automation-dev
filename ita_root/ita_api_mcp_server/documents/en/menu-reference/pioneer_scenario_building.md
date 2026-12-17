@@ -8,7 +8,7 @@ Pioneer work connects over SSH/Telnet to real devices (servers, network equipmen
 
 ### 0. Decide how detailed the explanation should be
 
-- On the first Pioneer-related request in a conversation, ask the user's familiarity via `ask_user_choice` ("New to Pioneer (please explain terms and the flow too)" / "Familiar with Pioneer (just the key points are fine)"). Use the answer for the rest of the conversation; don't ask again each time.
+- On the first Pioneer-related request in a conversation, ask the user's familiarity ("New to Pioneer (please explain terms and the flow too)" / "Familiar with Pioneer (just the key points are fine)"). Use the answer for the rest of the conversation; don't ask again each time.
 - For a first-time user, write "1. Terms" and "4. Explain the flow" below in full. For a familiar user, you may skip the term explanations and show the flow as a plain list only. **Either way, never skip the confirmation/approval steps and the dry-run limitation explanation in 2, 3, 6, and 8.**
 
 ### 1. Terms (explain in one line the first time each appears)
@@ -28,13 +28,13 @@ Pioneer work connects over SSH/Telnet to real devices (servers, network equipmen
 ### 2. First, decide whether the request is "just look something up" or "change/execute something"
 
 - Pay attention to the verb in the request. For a **lookup-only request** such as "find", "tell me", "check", "show me the list", or "is there a...?", answer only with what was found. Do **not** move on to work that was not requested, such as proposing a new Movement, deciding on a name, or designing parameters (even if what the user actually wants turns out not to exist, stop at reporting "it doesn't exist" plus, if relevant, introducing anything close that does exist).
-- If, after looking something up, you want to suggest a next step the user might want ("would you like me to create it?"), write the suggestion in the response and stop there, then confirm via `ask_user_choice` whether to proceed before starting any work. **Do not silently start preparing to create something (deciding names, designing dialog files, etc.).**
+- If, after looking something up, you want to suggest a next step the user might want ("would you like me to create it?"), write the suggestion in the response and stop there, then confirm with the user whether to proceed before starting any work. **Do not silently start preparing to create something (deciding names, designing dialog files, etc.).**
 - Only once the request is a **change/execute request** — "create", "register", "change", "disable", "execute", "try" — move on to the confirmation steps in 3 onward.
 
 ### 3. Don't guess — ask back (identifying the target)
 
 - When a request refers to an existing Movement, dialog type, dialog file, or operation by description rather than by exact name (e.g. "the work we no longer use for X", "the route check from earlier"), actually look up the candidates (e.g. via `menu-filter`). **When there are multiple candidates, or when there's doubt that a candidate's purpose fully matches the request, list the candidates and wait for the user to choose before writing anything.**
-- Even when only one candidate exists, for operations that are **costly to reverse** — disabling, discarding, deleting, or changing something — show the target's name and current content (its main settings) and get a final confirmation via `ask_user_choice` before acting. A judgment made in a different conversation about a different purpose does not carry over to a new conversation. **Even if a past conversation already judged something about a target with the same name, do not reuse that judgment in the current conversation without confirming it again here.**
+- Even when only one candidate exists, for operations that are **costly to reverse** — disabling, discarding, deleting, or changing something — show the target's name and current content (its main settings) and get a final confirmation from the user before acting. A judgment made in a different conversation about a different purpose does not carry over to a new conversation. **Even if a past conversation already judged something about a target with the same name, do not reuse that judgment in the current conversation without confirming it again here.**
 - **When the named target does not exist**, do not silently substitute something with a similar name or move on to creating something new. Show close candidates and let the user choose "one of these / create new / cancel".
 - Do not guess the command syntax or prompt strings (device-specific details) to put into a dialog file. Check the real device's prompt display or the manual, and ask the user when unsure.
 
@@ -53,23 +53,23 @@ Before asking for approval, present the following together.
 
 - List what will be registered, updated, or disabled, by menu (new / changed / disabled, name, main values).
 - When changing an existing setting, show the **before and after values** side by side (for a dialog file, extract and compare only the lines being changed).
-- Get approval via `ask_user_choice`. Never write without approval. Re-read the target via `menu-filter` immediately before writing; if it was changed by someone else since you proposed the change (the `last_update_date_time` differs), stop, show the current content again, and get approval again.
+- Get approval from the user. Never write without approval. Re-read the target via `menu-filter` immediately before writing; if it was changed by someone else since you proposed the change (the `last_update_date_time` differs), stop, show the current content again, and get approval again.
 
 ### 6. When the user specifies a confirmation step before executing, perform it exactly, in order, without skipping it
 
-- When the user specifies, in concrete terms, what to show and in what order — e.g. "show me the target devices and the values before executing", "confirm with me, then execute" — do not collapse this into a single approval prompt. Actually present the specified content (the list of target hosts, and the commands/values themselves that will be issued) **as its own step first**, and only then ask via `ask_user_choice` whether it's OK to execute. Carry out these two steps exactly as given.
+- When the user specifies, in concrete terms, what to show and in what order — e.g. "show me the target devices and the values before executing", "confirm with me, then execute" — do not collapse this into a single approval prompt. Actually present the specified content (the list of target hosts, and the commands/values themselves that will be issued) **as its own step first**, and only then ask the user whether it's OK to execute. Carry out these two steps exactly as given.
 - Do not turn "confirm, then execute" into "just ask whether it's OK to execute". Do not execute while skipping an item that was supposed to be shown, and then apologize for the omission after the fact — the display must be completed before execution.
 - When there are multiple target hosts (e.g. multiple load balancers) and the values issued differ per host, show them as a per-host table.
 - **"The commands/values that will be issued" must include not just the parameter sheet value (e.g. an IP address) but that value substituted into the actual command string written in the dialog file's `exec:` lines (e.g. "lb member add «the IP address value being set»").** Do not show only the parameter and omit the literal string that will actually be sent to the device.
-- **Show this in the same response as, and immediately before, the `ask_user_choice` that asks whether it's OK to execute.** Even if you already showed it earlier in the conversation, do not just refer back to it ("with the above content") at the point of the execution confirmation — other exchanges (such as registering records) in between make it simple for the user to lose track of it. If you said you would show it later, you must actually show it in the response where you ask for execution confirmation, not before.
-- **The tool_use that calls `ask_user_choice` to ask whether it's OK to execute must always be preceded, in the same response, by a text block listing the commands.** Do not settle for a table of values or a summary alone — write out the literal command string with the actual value substituted into the dialog file's `exec:` line. Example (adding a new IP address «the IP being added» to 5 hosts; what to show immediately before the execution confirmation):
+- **Show this in the same response as, and immediately before, the confirmation that asks whether it's OK to execute.** Even if you already showed it earlier in the conversation, do not just refer back to it ("with the above content") at the point of the execution confirmation — other exchanges (such as registering records) in between make it simple for the user to lose track of it. If you said you would show it later, you must actually show it in the response where you ask for execution confirmation, not before.
+- **Asking the user whether it's OK to execute must always be preceded, in the same response, by text listing the commands.** Do not settle for a table of values or a summary alone — write out the literal command string with the actual value substituted into the dialog file's `exec:` line. Example (adding a new IP address «the IP being added» to 5 hosts; what to show immediately before the execution confirmation):
 
   | Host | Command sent |
   |---|---|
   | lb-a-1 / lb-a-2 / lb-a-3 (OS_A) | `lb member add «the IP being added»` |
   | lb-b-1 / lb-b-2 (OS_B) | `lb-member add «the IP being added»` |
 
-  Write this table, then ask via `ask_user_choice` whether it's OK to execute with the above content. Do not call `ask_user_choice` alone without writing the table.
+  Write this table, then ask the user whether it's OK to execute with the above content. Do not ask for execution approval alone without writing the table.
 
 ### 7. What a dry run does and does not confirm
 
@@ -80,7 +80,7 @@ Before asking for approval, present the following together.
 ### 8. Register/execute, then re-read to confirm
 
 - Register one item at a time, in the order given in "Creation order" below, confirming success before moving to the next.
-- **If something fails partway through, stop there.** Show what has already been registered, and let the user choose "fix and continue" or "roll back what's been done so far (disable)" via `ask_user_choice`. Never leave a half-finished configuration silently.
+- **If something fails partway through, stop there.** Show what has already been registered, and let the user choose "fix and continue" or "roll back what's been done so far (disable)". Never leave a half-finished configuration silently.
 - Even when registration/update reports "success", re-read it via `menu-filter` and confirm the values are as expected before reporting it as done.
 - For production execution and dry runs, calling `execute-driver`/`dry-run-driver` makes the server monitor the job until completion and return the final status (see `tool-reference/driver-control.md` for details). Do not call the same execution again yourself after it has completed.
 
