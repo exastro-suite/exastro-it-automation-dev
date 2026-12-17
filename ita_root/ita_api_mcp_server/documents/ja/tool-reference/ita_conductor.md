@@ -18,6 +18,54 @@ Conductorの内容を参照したい場合にはツール`get_conductor_class`�
         - `L`の`type`が`start`, `end`, `pause`, `parallel-branch`, `merge`, `conditional-branch`, `status-file-branch`の場合、300
     - Exampleのjsonのx座標はこれに従ってないのでこちらのルールを優先する
 
+## Attention for notice settings (Conductor通知の登録)
+Conductorの作業ステータスが変化したときに外部サービスへ通知する設定は、`conductor_data`の`conductor.notice_info`で行う。
+`notice_info`は、Conductor通知先定義（メニュー`conductor_notice_definition`）に登録済みの通知先定義を、ステータスごとにConductorへ紐付ける設定である。
+通知先定義そのものの登録・項目の詳細は`get-document`で`menu-reference/conductor_notice_definition.md`を参照すること。
+
+### notice_infoの形式
+- キーが通知先定義の通知名称（`notice_name`）、値が通知対象のステータスID（**文字列**）のリスト。複数の通知先定義を設定できる
+- 通知しない場合は空`{}`にする
+- サンプルは`Minimal conductor_data Example using notice_info`を参照
+```json
+"notice_info": {
+    "Teams通知_異常終了用": ["7", "8", "9", "11"],
+    "Slack通知_通常時用": ["3", "6"]
+}
+```
+- ステータスID（`notice_info`の値に指定できるID）:
+
+| ID | ステータス |
+|---|---|
+| 3 | 実行中 |
+| 4 | 実行中（遅延） |
+| 5 | 一時停止 |
+| 6 | 正常終了 |
+| 7 | 異常終了 |
+| 8 | 警告終了 |
+| 9 | 緊急停止 |
+| 10 | 予約取消 |
+| 11 | 想定外エラー |
+
+- 通知名称が存在しない（廃止済みを含む）場合、またはステータスIDが存在しない場合は、登録・更新時にエラーになる
+
+### 通知を登録する手順（新規Conductorへの設定・既存Conductorへの追加共通）
+1. **通知先定義の確認**: `menu-filter`（menu: `conductor_notice_definition`、`discard`が`0`のもの）で登録済みの通知先定義を取得し、通知名称の候補をユーザーに提示する
+    - 目的の通知先がなければ、先に通知先定義を登録する（`menu-reference/conductor_notice_definition.md`を参照）。存在しない通知名称を`notice_info`に指定してはならない
+2. **通知するステータスの確認**: どのステータスで通知するかをユーザーに質問する（複数可）。上記の「ステータスID」の表を、そのままユーザーに提示する
+    - 例: 異常を知りたい → 7, 8, 9, 11 を候補にする／終了系のみ → 6, 7, 8, 9。実行中（3, 4）を含めると、開始時や遅延時にも通知される
+3. **対象Conductorの取得**（既存Conductorに追加する場合）: `get_conductor_class`で現在の定義を取得する。対象が複数該当する場合はユーザーに確認する
+4. **`notice_info`の編集**: `conductor.notice_info`に通知名称をキーとしてステータスIDのリストを設定する
+    - 既に`notice_info`が設定されている場合は、既存の設定を残したまま追加・変更する（上書きで消さない）
+    - `notice_info`以外の項目（Node、line、`last_update_date_time`など）は、取得した内容をそのまま維持する
+5. **更新前の確認**: 後述の「Confirmation before update-conductor / create-conductor」に従い、`notice_info`の差分（通知名称ごとの追加・削除・ステータス変更）を要約してユーザーの承認を得てから`update-conductor`（新規は`create-conductor`）を実行する
+6. **結果の報告**: 登録した内容（通知名称 × ステータス）をユーザーに伝える
+
+### 注意
+- 設定した通知は、**設定後に実行するConductorから** 有効になる。実行（インスタンス作成）時点の通知先定義がインスタンスに保持されるため、実行済み・予約済みのインスタンスには反映されない場合がある
+- 通知が届かない場合は、通知先定義側（抑止期間、通知先URL、ヘッダー、メッセージ）と、Conductorインスタンスの通知ログ（`status_code`、`response.text`）を確認する
+- ユーザーが通知を話題にしていない場合に、確認なしで`notice_info`を設定・変更しない
+
 
 ## Minimal conductor_data Example
 ```json
@@ -31,6 +79,115 @@ Conductorの内容を参照したい場合にはツール`get_conductor_class`�
         "movement_width": "auto",
         "note": null,
         "notice_info": {}
+    },
+    "config": {
+        "edgeNumber": 3,
+        "editorVersion": "2.0.0",
+        "nodeNumber": 4,
+        "terminalNumber": 5
+    },
+    "line-1": {
+        "id": "line-1",
+        "inNode": "node-3",
+        "inTerminal": "terminal-3",
+        "outNode": "node-1",
+        "outTerminal": "terminal-1",
+        "type": "edge"
+    },
+    "line-2": {
+        "id": "line-2",
+        "inNode": "node-2",
+        "inTerminal": "terminal-2",
+        "outNode": "node-3",
+        "outTerminal": "terminal-4",
+        "type": "edge"
+    },
+    "node-1": {
+        "h": 58,
+        "id": "node-1",
+        "terminal": {
+            "terminal-1": {
+                "edge": "line-1",
+                "id": "terminal-1",
+                "targetNode": "node-3",
+                "type": "out",
+                "x": 7781,
+                "y": 8000
+            }
+        },
+        "type": "start",
+        "w": 198.194,
+        "x": 7600,
+        "y": 7971.3335
+    },
+    "node-2": {
+        "end_type": "6",
+        "h": 58,
+        "id": "node-2",
+        "terminal": {
+            "terminal-2": {
+                "edge": "line-2",
+                "id": "terminal-2",
+                "targetNode": "node-3",
+                "type": "in",
+                "x": 8218,
+                "y": 8000
+            }
+        },
+        "type": "end",
+        "w": 198.194,
+        "x": 8200.917000000001,
+        "y": 7971.3335
+    },
+    "node-3": {
+        "h": 58,
+        "id": "node-3",
+        "movement_id": "auto increment id of movement",
+        "movement_name": "sample movement",
+        "operation_id": null,
+        "orchestra_id": "1",
+        "skip_flag": 0,
+        "terminal": {
+            "terminal-3": {
+                "edge": "line-1",
+                "id": "terminal-3",
+                "targetNode": "node-1",
+                "type": "in",
+                "x": 7917,
+                "y": 8000
+            },
+            "terminal-4": {
+                "edge": "line-2",
+                "id": "terminal-4",
+                "targetNode": "node-2",
+                "type": "out",
+                "x": 8127,
+                "y": 8000
+            }
+        },
+        "type": "movement",
+        "w": 244.417,
+        "x": 7900,
+        "y": 7971
+    }
+}
+```
+
+## Minimal conductor_data Example using notice_info
+```json
+{
+    "conductor": {
+        "conductor_name": "sample conductor",
+        "grid_snap": true,
+        "id": "auto-increment id of conductor",
+        "last_update_date_time": "2026/12/31 23:59:59.000000",
+        "movement_white_space": "wrap",
+        "movement_width": "auto",
+        "note": null,
+        "notice_info": {
+            "Teams通知_異常終了用": ["7", "8", "9", "11"],
+            "Slack通知_通常時用": ["3", "6"]
+        }
     },
     "config": {
         "edgeNumber": 3,
@@ -1099,7 +1256,7 @@ approval with `ask_user_choice`, following the rules below.
    - Compare the current definition (if `conductor_class_edit` can't be read, use the
      `conductor_class` returned by `get-conductor-instance`) with the new conductor_data,
      and pick out only the changed items:
-     - conductor_name / note / notice_info
+     - conductor_name / note / notice_info (for notice_info, show notice_name × status)
      - movements added, removed, or replaced on each node (show movement_name)
      - changes to the per-node operation_id / skip_flag / note
      - added or removed branches, merges, or lines (structure changes)
