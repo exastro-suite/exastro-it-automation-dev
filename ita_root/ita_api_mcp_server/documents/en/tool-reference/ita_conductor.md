@@ -18,6 +18,55 @@ Prioritize these instructions over sample values for the following items:
         - If L's `type` is `start`, `end`, `pause`, `parallel-branch`, `merge`, `conditional-branch`, or `status-file-branch`: 300.
     - The x-coordinates in the example JSON below do not follow this rule; prioritize this rule over them.
 
+## Attention for notice settings (registering Conductor notifications)
+The setting that sends notifications to external services when the work status of a Conductor changes is made in `conductor.notice_info` of `conductor_data`.
+`notice_info` links notice definitions already registered in the Conductor notice definition (menu `conductor_notice_definition`) to the Conductor for each status.
+For registering the notice definition itself and details of its items, refer to `menu-reference/conductor_notice_definition.md` with `get-document`.
+
+### Format of notice_info
+- The key is the notice name (`notice_name`) of the notice definition, and the value is a list of target status IDs (**strings**). Multiple notice definitions can be set
+- Use an empty `{}` when no notification is needed
+- For a sample, see `Minimal conductor_data Example using notice_info`
+```json
+"notice_info": {
+    "Teams_notice_for_abnormal_end": ["7", "8", "9", "11"],
+    "Slack_notice_for_normal_use": ["3", "6"]
+}
+```
+- Status IDs (IDs that can be specified in the values of `notice_info`):
+
+| ID | Status |
+|---|---|
+| 3 | Running |
+| 4 | Running (delayed) |
+| 5 | Paused |
+| 6 | Completed |
+| 7 | Completed (abnormal) |
+| 8 | Completed (warning) |
+| 9 | Emergency stop |
+| 10 | Reservation cancelled |
+| 11 | Unexpected error |
+
+- If the notice name does not exist (including discarded ones) or the status ID does not exist, an error occurs at registration or update
+
+### Procedure for registering notifications (common to setting on a new Conductor and adding to an existing Conductor)
+1. **Check the notice definitions**: Use `menu-filter` (menu: `conductor_notice_definition`, with `discard` = `0`) to get the registered notice definitions, and present the candidate notice names to the user
+    - If the desired destination does not exist, register the notice definition first (see `menu-reference/conductor_notice_definition.md`). Never specify a notice name that does not exist in `notice_info`
+2. **Confirm the statuses to notify**: Ask the user at which statuses to notify (multiple allowed). Present the "Status IDs" table above to the user as is
+    - Examples: to learn about abnormalities → candidates 7, 8, 9, 11 / completion only → 6, 7, 8, 9. Including running (3, 4) also sends notifications at start and when delayed
+3. **Get the target Conductor** (when adding to an existing Conductor): Get the current definition with `get_conductor_class`. If multiple targets match, confirm with the user
+4. **Edit `notice_info`**: Set a list of status IDs in `conductor.notice_info` with the notice name as the key
+    - If `notice_info` is already set, add or change entries while keeping the existing settings (do not erase them by overwriting)
+    - Keep everything other than `notice_info` (nodes, lines, `last_update_date_time`, etc.) exactly as obtained
+5. **Confirm before updating**: Following "Confirmation before update-conductor / create-conductor" below, summarize the `notice_info` diff (additions, removals, and status changes for each notice name) and obtain the user's approval before running `update-conductor` (`create-conductor` for a new one)
+6. **Report the result**: Tell the user what was registered (notice name × status)
+
+### Notes
+- The configured notifications take effect **from Conductors executed after the setting**. The notice definitions at the time of execution (instance creation) are held by the instance, so they may not be reflected in instances that have already been executed or reserved
+- If notifications do not arrive, check the notice definition side (suppression period, destination URL, headers, message) and the notification log of the Conductor instance (`status_code`, `response.text`)
+- If the user has not brought up notifications, do not set or change `notice_info` without confirmation
+
+
 ## Minimal conductor_data Example
 ```json
 {
@@ -30,6 +79,115 @@ Prioritize these instructions over sample values for the following items:
         "movement_width": "auto",
         "note": null,
         "notice_info": {}
+    },
+    "config": {
+        "edgeNumber": 3,
+        "editorVersion": "2.0.0",
+        "nodeNumber": 4,
+        "terminalNumber": 5
+    },
+    "line-1": {
+        "id": "line-1",
+        "inNode": "node-3",
+        "inTerminal": "terminal-3",
+        "outNode": "node-1",
+        "outTerminal": "terminal-1",
+        "type": "edge"
+    },
+    "line-2": {
+        "id": "line-2",
+        "inNode": "node-2",
+        "inTerminal": "terminal-2",
+        "outNode": "node-3",
+        "outTerminal": "terminal-4",
+        "type": "edge"
+    },
+    "node-1": {
+        "h": 58,
+        "id": "node-1",
+        "terminal": {
+            "terminal-1": {
+                "edge": "line-1",
+                "id": "terminal-1",
+                "targetNode": "node-3",
+                "type": "out",
+                "x": 7781,
+                "y": 8000
+            }
+        },
+        "type": "start",
+        "w": 198.194,
+        "x": 7600,
+        "y": 7971.3335
+    },
+    "node-2": {
+        "end_type": "6",
+        "h": 58,
+        "id": "node-2",
+        "terminal": {
+            "terminal-2": {
+                "edge": "line-2",
+                "id": "terminal-2",
+                "targetNode": "node-3",
+                "type": "in",
+                "x": 8218,
+                "y": 8000
+            }
+        },
+        "type": "end",
+        "w": 198.194,
+        "x": 8200.917000000001,
+        "y": 7971.3335
+    },
+    "node-3": {
+        "h": 58,
+        "id": "node-3",
+        "movement_id": "auto increment id of movement",
+        "movement_name": "sample movement",
+        "operation_id": null,
+        "orchestra_id": "1",
+        "skip_flag": 0,
+        "terminal": {
+            "terminal-3": {
+                "edge": "line-1",
+                "id": "terminal-3",
+                "targetNode": "node-1",
+                "type": "in",
+                "x": 7917,
+                "y": 8000
+            },
+            "terminal-4": {
+                "edge": "line-2",
+                "id": "terminal-4",
+                "targetNode": "node-2",
+                "type": "out",
+                "x": 8127,
+                "y": 8000
+            }
+        },
+        "type": "movement",
+        "w": 244.417,
+        "x": 7900,
+        "y": 7971
+    }
+}
+```
+
+## Minimal conductor_data Example using notice_info
+```json
+{
+    "conductor": {
+        "conductor_name": "sample conductor",
+        "grid_snap": true,
+        "id": "auto-increment id of conductor",
+        "last_update_date_time": "2026/12/31 23:59:59.000000",
+        "movement_white_space": "wrap",
+        "movement_width": "auto",
+        "note": null,
+        "notice_info": {
+            "Teams_notice_for_abnormal_end": ["7", "8", "9", "11"],
+            "Slack_notice_for_normal_use": ["3", "6"]
+        }
     },
     "config": {
         "edgeNumber": 3,
@@ -1098,7 +1256,7 @@ approval with `ask_user_choice`, following the rules below.
    - Compare the current definition (if `conductor_class_edit` can't be read, use the
      `conductor_class` returned by `get-conductor-instance`) with the new conductor_data,
      and pick out only the changed items:
-     - conductor_name / note / notice_info
+     - conductor_name / note / notice_info (for notice_info, show notice_name × status)
      - movements added, removed, or replaced on each node (show movement_name)
      - changes to the per-node operation_id / skip_flag / note
      - added or removed branches, merges, or lines (structure changes)
