@@ -13,7 +13,9 @@
 #   limitations under the License.
 #
 """
-添付ファイルzip化ツール ("create-attachment-zip-file")
+添付ファイルzip化・zip内参照ツール
+("create-attachment-zip-file" / "list-attachment-zip-file" /
+"get-attachment-zip-file-content")
 
 複数のfile_idをzip化して新しいfile_idを発行するツール。zipに入れる各
 ファイルの指定は、file_idの単純なリストではなく {"file_id": "<file_id>",
@@ -25,12 +27,21 @@ zipに含める各ファイルはattachment_file.pyのfetch_attachment_file()で
 attachment_file.pyのcreate_attachment_file()で新しい添付ファイルとして
 同テーブルに登録する。
 
---------------------------------------------------------------------------
-Attachment ZIP file creation tool ("create-attachment-zip-file")
+list-attachment-zip-file / get-attachment-zip-file-content は、登録済みの
+(自分で作ったものに限らず、menu-filterのfileid化で得たものも含む)zipの
+中身を読むためのツール。ロールパッケージ(zip_format_role_package_file)の
+ように、既存のzipが何を含んでいるかをAIが実際に確認できるようにする
+(これが無いと、role_package_listのdescription等のメタ情報だけで中身を
+推測することになってしまう)。
 
-Bundles multiple files (referenced by file_id) into a ZIP and issues a new
-file_id. Each file to include in the ZIP is specified not as a plain list of
-file_id values, but as a list of
+--------------------------------------------------------------------------
+Attachment ZIP file tools
+("create-attachment-zip-file" / "list-attachment-zip-file" /
+"get-attachment-zip-file-content")
+
+create-attachment-zip-file bundles multiple files (referenced by file_id)
+into a ZIP and issues a new file_id. Each file to include in the ZIP is
+specified not as a plain list of file_id values, but as a list of
 {"file_id": "<file_id>", "path": "directory inside the ZIP"} entries. This
 lets files be organized into directories inside the ZIP.
 
@@ -38,6 +49,14 @@ Each file to include is fetched from T_AI_ATTACHMENT_FILE (by file_id/user_id)
 via attachment_file.py's fetch_attachment_file(), and the resulting ZIP
 content is registered as a new attachment file into the same table via
 attachment_file.py's create_attachment_file().
+
+list-attachment-zip-file / get-attachment-zip-file-content let the LLM read
+the contents of an already-registered ZIP (not just ones it created itself —
+also ones obtained via menu-filter's fileid conversion, such as a role
+package's zip_format_role_package_file). This is what lets the AI actually
+inspect what an existing ZIP (e.g. an Ansible role package) contains,
+instead of having to guess from metadata like role_package_list's
+description field alone.
 """
 import io
 import posixpath
@@ -234,6 +253,211 @@ def tool_create_attachment_zip_file(arguments: dict, payload: dict) -> dict:
         "size": meta["size"],
         "included_files": included_files,
         "message": "ZIP file created successfully with {} file(s).".format(len(included_files))
+    }
+
+
+@tool(
+    name="list-attachment-zip-file",
+    description=(
+        "List the files contained inside a previously registered ZIP attachment (referenced by "
+        "its file_id), without downloading or decoding their content. The file_id may be one "
+        "returned by create-attachment-zip-file, or one obtained from menu-filter's 'fileid' "
+        "conversion of an existing menu's file column (for example role_package_list's "
+        "zip_format_role_package_file) — use this to see what an existing role package (or any "
+        "other ZIP) actually contains before deciding whether to reuse it. Call this before "
+        "get-attachment-zip-file-content to find the exact in-archive path(s) you need."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "file_id": {
+                "type": "string",
+                "description": "file_id of the ZIP attachment to inspect."
+            }
+        },
+        "required": ["file_id"]
+    },
+    profile=["AgenticAI"]
+)
+def tool_list_attachment_zip_file(arguments: dict, payload: dict) -> dict:
+    """
+    zip形式の添付ファイルの中身(パス・サイズ・ディレクトリかどうか)を一覧取得する
+
+    List the entries (path, size, whether it's a directory) contained inside
+    a ZIP attachment file.
+
+    Parameters:
+        arguments (dict): ツールの引数
+            - file_id (str): 対象zipファイルのID / file_id of the ZIP to inspect
+        payload (dict): 呼び出しコンテキスト情報
+            - organization_id (str): オーガナイゼーションID / organization id
+            - workspace_id (str): ワークスペースID / workspace id
+            - user_id (str): 呼び出しユーザーのID / calling user's id
+
+    Returns:
+        dict: 一覧取得結果
+            - file_id (str): 対象zipファイルのID / file_id of the ZIP
+            - filename (str): zipファイル名 / zip file name
+            - entries (list): zip内の各エントリ
+                (path/size/is_directory) / each entry inside the ZIP
+                (path/size/is_directory)
+            - message (str): 処理結果メッセージ / result message
+
+    Raises:
+        Exception: file_idが指定されていない、対象ファイルが存在しない、
+            またはzipとして解釈できない場合 / if file_id is missing, the
+            file cannot be found, or the content cannot be parsed as a ZIP
+    """
+    organization_id = payload.get("organization_id")
+    workspace_id = payload.get("workspace_id")
+    user_id = payload.get("user_id")
+    file_id = arguments.get("file_id", "")
+
+    if not file_id:
+        raise Exception("file_id is required")
+
+    file_data = fetch_attachment_file(organization_id, workspace_id, user_id, file_id)
+    if file_data is None:
+        g.applogger.info("list-attachment-zip-file: file not found (file_id={})".format(file_id))
+        raise Exception("File not found: {}".format(file_id))
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_data["content"])) as zf:
+            entries = [
+                {
+                    "path": info.filename,
+                    "size": info.file_size,
+                    "is_directory": info.is_dir(),
+                }
+                for info in zf.infolist()
+            ]
+    except zipfile.BadZipFile as e:
+        g.applogger.info("list-attachment-zip-file: not a valid ZIP (file_id={}): {}".format(file_id, e))
+        raise Exception("File is not a valid ZIP archive: {}".format(file_id))
+
+    return {
+        "file_id": file_id,
+        "filename": file_data["filename"],
+        "entries": entries,
+        "message": "ZIP file entries listed successfully."
+    }
+
+
+@tool(
+    name="get-attachment-zip-file-content",
+    description=(
+        "Retrieve the raw text content of one or more files stored inside a previously registered "
+        "ZIP attachment (referenced by its file_id), by their exact in-archive path(s). The file_id "
+        "may be one returned by create-attachment-zip-file, or one obtained from menu-filter's "
+        "'fileid' conversion of an existing menu's file column (for example role_package_list's "
+        "zip_format_role_package_file). Use list-attachment-zip-file first to find the exact "
+        "path(s); this only works for text content (e.g. YAML/JSON/plain text) — binary files "
+        "cannot be decoded and will fail."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "file_id": {
+                "type": "string",
+                "description": "file_id of the ZIP attachment to read from."
+            },
+            "paths": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "In-archive path(s) of the file(s) to extract (as returned by list-attachment-zip-file).",
+                "minItems": 1
+            },
+            "encoding": {
+                "type": "string",
+                "description": "Text encoding to decode each file's content with. Optional; defaults to 'utf-8'."
+            }
+        },
+        "required": ["file_id", "paths"]
+    },
+    profile=["AgenticAI"]
+)
+def tool_get_attachment_zip_file_content(arguments: dict, payload: dict) -> dict:
+    """
+    zip形式の添付ファイル内の指定したファイル(複数可)のテキスト内容を取得する
+
+    Retrieve the text content of one or more files inside a ZIP attachment,
+    by their in-archive path.
+
+    Parameters:
+        arguments (dict): ツールの引数
+            - file_id (str): 対象zipファイルのID / file_id of the ZIP to read from
+            - paths (list[str]): 取り出すzip内のパス一覧 / in-archive paths to extract
+            - encoding (str, optional): デコードに使う文字エンコーディング
+                (デフォルト: 'utf-8') / text encoding to decode with (default: 'utf-8')
+        payload (dict): 呼び出しコンテキスト情報
+            - organization_id (str): オーガナイゼーションID / organization id
+            - workspace_id (str): ワークスペースID / workspace id
+            - user_id (str): 呼び出しユーザーのID / calling user's id
+
+    Returns:
+        dict: 取得結果
+            - file_id (str): 対象zipファイルのID / file_id of the ZIP
+            - filename (str): zipファイル名 / zip file name
+            - files (list): {path, text} のリスト / list of {path, text}
+            - message (str): 処理結果メッセージ / result message
+
+    Raises:
+        Exception: file_id・pathsが指定されていない、対象ファイルが存在しない、
+            zipとして解釈できない、指定したpathがzip内に無い、またはテキスト
+            としてデコードできない場合 / if file_id/paths is missing, the file
+            cannot be found, the content cannot be parsed as a ZIP, a given
+            path does not exist inside the ZIP, or its content cannot be
+            decoded as text
+    """
+    organization_id = payload.get("organization_id")
+    workspace_id = payload.get("workspace_id")
+    user_id = payload.get("user_id")
+    file_id = arguments.get("file_id", "")
+    paths = arguments.get("paths") or []
+    encoding = arguments.get("encoding") or "utf-8"
+
+    if not file_id:
+        raise Exception("file_id is required")
+    if not isinstance(paths, list) or len(paths) == 0:
+        raise Exception("paths is required and must be a non-empty list")
+
+    file_data = fetch_attachment_file(organization_id, workspace_id, user_id, file_id)
+    if file_data is None:
+        g.applogger.info("get-attachment-zip-file-content: file not found (file_id={})".format(file_id))
+        raise Exception("File not found: {}".format(file_id))
+
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(file_data["content"]))
+    except zipfile.BadZipFile as e:
+        g.applogger.info("get-attachment-zip-file-content: not a valid ZIP (file_id={}): {}".format(file_id, e))
+        raise Exception("File is not a valid ZIP archive: {}".format(file_id))
+
+    with zf:
+        available = set(zf.namelist())
+        files = []
+        for path in paths:
+            if path not in available:
+                raise Exception(
+                    "Path not found inside ZIP: '{}'. Call list-attachment-zip-file to see the "
+                    "available paths.".format(path)
+                )
+            raw = zf.read(path)
+            try:
+                text = raw.decode(encoding)
+            except (LookupError, UnicodeDecodeError) as e:
+                g.applogger.info(
+                    "get-attachment-zip-file-content failed to decode entry (file_id={}, path={}): {}".format(
+                        file_id, path, e
+                    )
+                )
+                raise Exception("Failed to decode '{}' as '{}': {}".format(path, encoding, str(e)))
+            files.append({"path": path, "text": text})
+
+    return {
+        "file_id": file_id,
+        "filename": file_data["filename"],
+        "files": files,
+        "message": "ZIP file content fetched successfully for {} file(s).".format(len(files))
     }
 
 

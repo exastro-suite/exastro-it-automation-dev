@@ -20,53 +20,16 @@ ARG EMBEDDING_MODEL_CACHE_PATH=/embedding_model
 FROM    registry.access.redhat.com/ubi9/ubi-init:9.4 as common_build
 ARG USERNAME
 ARG GROUPNAME
-ARG APP_PATH
-ARG EMBEDDING_MODEL
-ARG EMBEDDING_MODEL_CACHE_PATH
 
-ENV PYTHONPATH=/exastro/
-ENV DEFAULT_LANGUAGE=ja
-ENV STORAGEPATH=/storage/
-ENV LISTEN_PORT             8000
-ENV APACHE_PID_DIR          /var/run_$USERNAME/httpd/pid
-ENV APACHE_SOCKET_DIR       /var/run_$USERNAME/httpd/socket
-ENV APACHE_TIMEOUT          300
-ENV APACHE_USERNAME         $USERNAME
-ENV APACHE_GROUPNAME        $GROUPNAME
-ENV DB_CONNECT_TIMEOUT=10
-ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
-ENV DB_CONNECT_RETRY_LIMIT=2
-ENV SERVICE_NAME=ita-api-mcp-server
-
-ENV WSGI_PROCESSES=1
-ENV WSGI_THREADS=15
-ENV WSGI_MAX_REQUESTS=2000
-ENV WSGI_GRACEFUL_TIMEOUT=300
-
-# EMBEDDING MODEL設定
-ENV EMBEDDING_MODEL             $EMBEDDING_MODEL
-ENV EMBEDDING_MODEL_CACHE_PATH  $EMBEDDING_MODEL_CACHE_PATH
-
-# ハイブリッドスコアにおけるベクトルスコアの重み(0.0-1.0)。値が大きいほど
-# ベクトル検索(意味的な類似度)を重視し、小さいほどキーワードマッチングを重視する。
-ENV HYBRID_SEARCH_ALPHA 0.9
-
-# キーワードスコア計算において、タイトルへのマッチをテキストへのマッチの
-# 何倍重視するかの重み。
-ENV TITLE_MATCH_WEIGHT  3
-
-# menu filterツールのfile=yesで最大取得可能なレコード件数
-ENV MENU_FILTER_FILE_RECORD_LIMIT 5
-
+# 注意: ENVはこのRUNより前に置かないこと。
+#   ITA/platformでcommon_buildのRUNとその時点のENVを一致させ、層を共有するため。
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
     dnf install -y \
     gcc \
-    hostname \
     httpd \
     httpd-devel \
     langpacks-en \
     wget \
-    zip \
     unzip \
     python3.11 \
     python3.11-devel \
@@ -82,10 +45,25 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 &&  useradd -m -s /bin/bash -g $GROUPNAME $USERNAME \
 &&  setcap 'cap_net_bind_service=+ep' /usr/sbin/httpd \
 &&  chown $USERNAME:$GROUPNAME /var/log/httpd \
-&&  mkdir -p $APACHE_PID_DIR \
-&&  chown $USERNAME:$GROUPNAME $APACHE_PID_DIR \
-&&  mkdir -p $APACHE_SOCKET_DIR \
-&&  chown $USERNAME:$GROUPNAME $APACHE_SOCKET_DIR
+&&  mkdir -p /var/run_$USERNAME/httpd/pid \
+&&  chown $USERNAME:$GROUPNAME /var/run_$USERNAME/httpd/pid \
+&&  mkdir -p /var/run_$USERNAME/httpd/socket \
+&&  chown $USERNAME:$GROUPNAME /var/run_$USERNAME/httpd/socket
+
+ARG APP_PATH
+
+ENV PYTHONPATH=/exastro/
+ENV DEFAULT_LANGUAGE=ja
+ENV STORAGEPATH=/storage/
+ENV LISTEN_PORT=8000
+ENV APACHE_PID_DIR=/var/run_$USERNAME/httpd/pid
+ENV APACHE_SOCKET_DIR=/var/run_$USERNAME/httpd/socket
+ENV APACHE_TIMEOUT=300
+ENV APACHE_USERNAME=$USERNAME
+ENV APACHE_GROUPNAME=$GROUPNAME
+ENV DB_CONNECT_TIMEOUT=10
+ENV DB_CONNECT_RETRY_SLEEP_TIME=0.5
+ENV DB_CONNECT_RETRY_LIMIT=2
 
 # Update the OS CA store (ca-certificates)
 RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
@@ -93,6 +71,39 @@ RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted
 RUN update-ca-trust extract
 
 WORKDIR $APP_PATH
+
+#
+# Service specific build (common_build is shared by all API services)
+#
+FROM    common_build as service_build
+ARG USERNAME
+ARG GROUPNAME
+ARG APP_PATH
+ARG EMBEDDING_MODEL
+ARG EMBEDDING_MODEL_CACHE_PATH
+
+ENV SERVICE_NAME=ita-api-mcp-server
+ENV WSGI_PROCESSES=1
+ENV WSGI_THREADS=15
+ENV WSGI_MAX_REQUESTS=2000
+ENV WSGI_GRACEFUL_TIMEOUT=300
+# EMBEDDING MODEL設定
+ENV EMBEDDING_MODEL $EMBEDDING_MODEL
+ENV EMBEDDING_MODEL_CACHE_PATH $EMBEDDING_MODEL_CACHE_PATH
+# ハイブリッドスコアにおけるベクトルスコアの重み(0.0-1.0)。値が大きいほど
+# ベクトル検索(意味的な類似度)を重視し、小さいほどキーワードマッチングを重視する。
+ENV HYBRID_SEARCH_ALPHA 0.9
+# キーワードスコア計算において、タイトルへのマッチをテキストへのマッチの
+# 何倍重視するかの重み。
+ENV TITLE_MATCH_WEIGHT 3
+# menu filterツールのfile=yesで最大取得可能なレコード件数
+ENV MENU_FILTER_FILE_RECORD_LIMIT 5
+
+RUN --mount=type=secret,id=host_certificate_file,dst=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    dnf install -y \
+    hostname \
+    zip \
+&&  dnf clean all
 
 COPY ./ita_root/ita_api_mcp_server/pyproject.toml ./ita_root/ita_api_mcp_server/poetry.lock $APP_PATH/
 
@@ -117,7 +128,7 @@ ENV TRANSFORMERS_OFFLINE 1
 # Build for development
 #   Specify options when creating this image: --target develop_build
 #
-FROM    common_build as develop_build
+FROM    service_build as develop_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH
@@ -161,7 +172,7 @@ CMD ["httpd","-D","FOREGROUND"]
 #
 # Build for production
 #
-FROM    common_build
+FROM    service_build
 ARG USERNAME
 ARG GROUPNAME
 ARG APP_PATH

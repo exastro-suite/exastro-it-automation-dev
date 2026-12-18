@@ -657,3 +657,214 @@ class TestUniqueArcname:
         used = set()
         assert attachment_zip_file._unique_arcname("", "../a.txt", used) == "a.txt"
         assert attachment_zip_file._unique_arcname("", "x/a.txt", used) == "a_1.txt"
+
+
+def _make_zip_bytes(files):
+    """{path: bytes} からzip本体を作るテスト用ヘルパー"""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, mode="w") as zf:
+        for path, content in files.items():
+            zf.writestr(path, content)
+    return buffer.getvalue()
+
+
+class TestToolListAttachmentZipFile:
+    def test_list_success_returns_path_size_is_directory(self, mock_flask_g, mocker):
+        # 正常系: zip内の各エントリのpath/size/is_directoryが取得できること
+        zip_bytes = _make_zip_bytes({
+            "roles/sample/tasks/main.yml": b"- name: a task\n",
+            "roles/sample/defaults/main.yml": b"VAR_x: 1\n",
+        })
+        mock_fetch = mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "role.zip", "mime_type": "application/zip", "content": zip_bytes},
+        )
+
+        arguments = {"file_id": "fileid_zip-1"}
+        payload = {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"}
+
+        result = attachment_zip_file.tool_list_attachment_zip_file(arguments, payload)
+
+        mock_fetch.assert_called_once_with("org-1", "ws-1", "user-1", "fileid_zip-1")
+        assert result["file_id"] == "fileid_zip-1"
+        assert result["filename"] == "role.zip"
+        paths = {e["path"] for e in result["entries"]}
+        assert paths == {"roles/sample/tasks/main.yml", "roles/sample/defaults/main.yml"}
+        for entry in result["entries"]:
+            assert entry["is_directory"] is False
+            assert entry["size"] == len(
+                {"roles/sample/tasks/main.yml": b"- name: a task\n",
+                 "roles/sample/defaults/main.yml": b"VAR_x: 1\n"}[entry["path"]]
+            )
+        assert result["message"] == "ZIP file entries listed successfully."
+
+    def test_list_raises_when_file_id_missing(self, mock_flask_g):
+        # 異常系: file_id未指定ならraiseすること
+        with pytest.raises(Exception, match="file_id is required"):
+            attachment_zip_file.tool_list_attachment_zip_file({}, {})
+
+    def test_list_raises_when_file_not_found(self, mock_flask_g, mocker):
+        # 異常系: fetch_attachment_fileがNoneを返す(=見つからない)場合raiseすること
+        mocker.patch("tools.attachment_zip_file.fetch_attachment_file", return_value=None)
+
+        with pytest.raises(Exception, match="File not found: fileid_missing"):
+            attachment_zip_file.tool_list_attachment_zip_file(
+                {"file_id": "fileid_missing"},
+                {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+            )
+
+    def test_list_raises_when_content_is_not_a_zip(self, mock_flask_g, mocker):
+        # 異常系: 対象ファイルがzip形式でない場合raiseすること
+        mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "not_a_zip.txt", "mime_type": "text/plain", "content": b"plain text"},
+        )
+
+        with pytest.raises(Exception, match="not a valid ZIP archive"):
+            attachment_zip_file.tool_list_attachment_zip_file(
+                {"file_id": "fileid_1"},
+                {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+            )
+
+
+class TestToolGetAttachmentZipFileContent:
+    def test_get_content_success_single_path(self, mock_flask_g, mocker):
+        # 正常系: 1件のパスを指定してテキスト内容を取得できること
+        zip_bytes = _make_zip_bytes({"roles/sample/tasks/main.yml": "- name: install\n".encode("utf-8")})
+        mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "role.zip", "mime_type": "application/zip", "content": zip_bytes},
+        )
+
+        result = attachment_zip_file.tool_get_attachment_zip_file_content(
+            {"file_id": "fileid_zip-1", "paths": ["roles/sample/tasks/main.yml"]},
+            {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+        )
+
+        assert result["file_id"] == "fileid_zip-1"
+        assert result["filename"] == "role.zip"
+        assert result["files"] == [{"path": "roles/sample/tasks/main.yml", "text": "- name: install\n"}]
+        assert result["message"] == "ZIP file content fetched successfully for 1 file(s)."
+
+    def test_get_content_success_multiple_paths(self, mock_flask_g, mocker):
+        # 正常系: 複数件のパスを一度に指定して、すべて取得できること
+        zip_bytes = _make_zip_bytes({
+            "roles/sample/tasks/main.yml": b"- name: install\n",
+            "roles/sample/defaults/main.yml": b"VAR_x: 1\n",
+        })
+        mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "role.zip", "mime_type": "application/zip", "content": zip_bytes},
+        )
+
+        result = attachment_zip_file.tool_get_attachment_zip_file_content(
+            {
+                "file_id": "fileid_zip-1",
+                "paths": ["roles/sample/tasks/main.yml", "roles/sample/defaults/main.yml"],
+            },
+            {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+        )
+
+        assert result["files"] == [
+            {"path": "roles/sample/tasks/main.yml", "text": "- name: install\n"},
+            {"path": "roles/sample/defaults/main.yml", "text": "VAR_x: 1\n"},
+        ]
+
+    def test_get_content_with_custom_encoding(self, mock_flask_g, mocker):
+        # 正常系: encodingを指定した場合、そのエンコーディングでデコードされること
+        content = "こんにちは".encode("shift_jis")
+        zip_bytes = _make_zip_bytes({"greeting.txt": content})
+        mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "archive.zip", "mime_type": "application/zip", "content": zip_bytes},
+        )
+
+        result = attachment_zip_file.tool_get_attachment_zip_file_content(
+            {"file_id": "fileid_zip-1", "paths": ["greeting.txt"], "encoding": "shift_jis"},
+            {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+        )
+
+        assert result["files"] == [{"path": "greeting.txt", "text": "こんにちは"}]
+
+    def test_get_content_raises_when_file_id_missing(self, mock_flask_g):
+        # 異常系: file_id未指定ならraiseすること
+        with pytest.raises(Exception, match="file_id is required"):
+            attachment_zip_file.tool_get_attachment_zip_file_content({"paths": ["a.txt"]}, {})
+
+    def test_get_content_raises_when_paths_missing(self, mock_flask_g):
+        # 異常系: paths未指定ならraiseすること
+        with pytest.raises(Exception, match="paths is required"):
+            attachment_zip_file.tool_get_attachment_zip_file_content({"file_id": "fileid_1"}, {})
+
+    def test_get_content_raises_when_paths_is_empty_list(self, mock_flask_g):
+        # 境界値: pathsが空リストの場合もraiseすること
+        with pytest.raises(Exception, match="paths is required"):
+            attachment_zip_file.tool_get_attachment_zip_file_content(
+                {"file_id": "fileid_1", "paths": []}, {}
+            )
+
+    def test_get_content_raises_when_file_not_found(self, mock_flask_g, mocker):
+        # 異常系: fetch_attachment_fileがNoneを返す(=見つからない)場合raiseすること
+        mocker.patch("tools.attachment_zip_file.fetch_attachment_file", return_value=None)
+
+        with pytest.raises(Exception, match="File not found: fileid_missing"):
+            attachment_zip_file.tool_get_attachment_zip_file_content(
+                {"file_id": "fileid_missing", "paths": ["a.txt"]},
+                {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+            )
+
+    def test_get_content_raises_when_content_is_not_a_zip(self, mock_flask_g, mocker):
+        # 異常系: 対象ファイルがzip形式でない場合raiseすること
+        mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "not_a_zip.txt", "mime_type": "text/plain", "content": b"plain text"},
+        )
+
+        with pytest.raises(Exception, match="not a valid ZIP archive"):
+            attachment_zip_file.tool_get_attachment_zip_file_content(
+                {"file_id": "fileid_1", "paths": ["a.txt"]},
+                {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+            )
+
+    def test_get_content_raises_when_path_not_in_zip(self, mock_flask_g, mocker):
+        # 異常系: 指定したpathがzip内に存在しない場合raiseすること
+        zip_bytes = _make_zip_bytes({"roles/sample/tasks/main.yml": b"- name: install\n"})
+        mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "role.zip", "mime_type": "application/zip", "content": zip_bytes},
+        )
+
+        with pytest.raises(Exception, match="Path not found inside ZIP: 'no/such/path.yml'"):
+            attachment_zip_file.tool_get_attachment_zip_file_content(
+                {"file_id": "fileid_zip-1", "paths": ["no/such/path.yml"]},
+                {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+            )
+
+    def test_get_content_raises_when_content_cannot_be_decoded(self, mock_flask_g, mocker):
+        # 異常系: 指定したencodingでデコードできないバイナリ内容の場合raiseすること
+        zip_bytes = _make_zip_bytes({"binary.dat": b"\xff\xfe\x00\x01"})
+        mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "archive.zip", "mime_type": "application/zip", "content": zip_bytes},
+        )
+
+        with pytest.raises(Exception, match="Failed to decode 'binary.dat'"):
+            attachment_zip_file.tool_get_attachment_zip_file_content(
+                {"file_id": "fileid_zip-1", "paths": ["binary.dat"]},
+                {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+            )
+
+    def test_get_content_raises_on_first_missing_path_without_partial_result(self, mock_flask_g, mocker):
+        # 異常系: 複数件指定した場合でも、途中で見つからないpathがあれば
+        # そこで止まり、途中結果を返さないこと
+        zip_bytes = _make_zip_bytes({"a.txt": b"a content"})
+        mocker.patch(
+            "tools.attachment_zip_file.fetch_attachment_file",
+            return_value={"filename": "archive.zip", "mime_type": "application/zip", "content": zip_bytes},
+        )
+
+        with pytest.raises(Exception, match="Path not found inside ZIP: 'b.txt'"):
+            attachment_zip_file.tool_get_attachment_zip_file_content(
+                {"file_id": "fileid_zip-1", "paths": ["a.txt", "b.txt"]},
+                {"organization_id": "org-1", "workspace_id": "ws-1", "user_id": "user-1"},
+            )

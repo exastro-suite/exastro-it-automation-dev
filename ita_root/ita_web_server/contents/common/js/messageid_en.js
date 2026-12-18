@@ -1497,6 +1497,7 @@ export function messageid_en() {
         'FTE14382': 'Loading the AI assistant',
         'FTE14383': 'Failed to open the AI assistant.',
         'FTE14384': 'Attach the file being edited',
+        'FTE14385': 'Consult the AI Assistant',
 
         // LLM Editor(Playbook reflection)
         'FTE14390': 'Reflection',
@@ -1564,6 +1565,24 @@ export function messageid_en() {
         'FTE14447': 'Lock view position',
         'FTE14448': 'Drag to resize (double-click to fit)',
         'FTE14449': 'The previous response only thought internally and output neither body text visible to the user nor a tool call. What you think is not shown to the user. Always write your answer or explanation for the user as body text, and call a tool if needed.',
+        'FTE14450': function( menu, filtered ){ return `The menu "${menu}" will be opened.${( filtered )? ' The filter will be applied and searched.': ''}\nThe screen will be reloaded (the conversation is kept).\n\nDo you want to move?`},
+        // AI assistant (input form ask_user_input)
+        'FTE14451': 'Submit',
+        'FTE14452': 'Fill in the form and submit, or type your answer directly in the input box below.',
+        'FTE14453': 'Required',
+        'FTE14454': 'Other (enter)',
+        'FTE14455': '(Not entered)',
+        'FTE14456': function( text, json ){ return `The user answered the input form as follows.\n${text}\n\nValue of each field (source: option=selected from candidates / input=entered / empty=not entered):\n${json}`},
+        'FTE14457': function( label ){ return `Please enter "${label}".`},
+        'FTE14458': ' (selected from candidates)',
+        'FTE14459': function( answer ){ return `The user did not use the input form and wrote the following in the input box (it may not correspond to the form fields).\n${answer}`},
+        'FTE14460': function( question, answer, submitted ){ return `This is the answer to the previous question.\nQuestion: ${question}\n`
+            + ( submitted ? `Answer (submitted from the input form):\n${answer}` : `Answer: the user did not use the input form and wrote the following in the input box (it may not correspond to the form fields).\n${answer}`)},
+        'FTE14461': function( count ){ return `Entered ${count} fields in the form`},
+        'FTE14462': function( count ){ return `Answered without the form (${count} fields)`},
+        'FTE14463': 'Confirm icon',
+        'FTE14464': function( id ){ return `This icon will be set to the menu group (ID: ${id}).\nDo you want to continue?`},
+        'FTE14465': 'Set',
 
         //gemini
         'FTE14101': 'API KEY',

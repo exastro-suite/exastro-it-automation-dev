@@ -17,7 +17,6 @@ oase-receiver-common function module
 from flask import request, g
 import os
 import base64
-import textwrap
 import re
 
 from common_libs.common import *  # noqa: F403
@@ -27,6 +26,7 @@ from common_libs.common.message_class import MessageTemplate
 from common_libs.common.util import get_maintenance_mode_setting
 from common_libs.api import set_api_timestamp, get_api_timestamp, app_exception_response, exception_response, check_request_body
 from common_libs.ci.util import set_service_loglevel
+from common_libs.common.menu_permission import check_menu_info, check_auth_menu  # noqa: F401
 
 
 def before_request_handler():
@@ -145,77 +145,3 @@ def before_request_handler():
     except Exception as e:
         # catch - other all error
         return exception_response(e)
-
-
-def check_menu_info(menu, wsdb_istc=None):
-    """
-    check_menu_info
-
-    Arguments:
-        menu: menu_name_rest
-        wsdb_istc: (class)DBConnectWs Instance
-    Returns:
-        (dict)T_COMN_MENUの該当レコード
-    """
-    if not wsdb_istc:
-        wsdb_istc = DBConnectWs(g.get('WORKSPACE_ID'))  # noqa: F405
-
-    menu_record = wsdb_istc.table_select('T_COMN_MENU', 'WHERE `MENU_NAME_REST` = %s AND `DISUSE_FLAG` = %s', [menu, 0])
-    if not menu_record:
-        log_msg_args = [menu]
-        api_msg_args = [menu]
-        raise AppException("499-00002", log_msg_args, api_msg_args)  # noqa: F405
-
-    return menu_record
-
-
-def check_auth_menu(menu, wsdb_istc=None):
-    """
-    check_auth_menu
-
-    Arguments:
-        menu: menu_name_rest
-        wsdb_istc: (class)DBConnectWs Instance
-    Returns:
-        (str) PRIVILEGE value [0: メンテナンス可＋削除可, 1: メンテナンス可, 2: 閲覧のみ]
-    """
-    if not wsdb_istc:
-        wsdb_istc = DBConnectWs(g.get('WORKSPACE_ID'))  # noqa: F405
-
-    role_id_list = g.get('ROLES')
-    prepared_list = list(map(lambda a: "%s", role_id_list))
-
-    query_str = textwrap.dedent("""
-        SELECT * FROM `T_COMN_ROLE_MENU_LINK` TAB_A
-            LEFT JOIN `T_COMN_MENU` TAB_B ON ( TAB_A.`MENU_ID` = TAB_B.`MENU_ID`)
-        WHERE TAB_B.`MENU_NAME_REST` = %s AND
-              TAB_A.`ROLE_ID` in ({}) AND
-              TAB_A.`DISUSE_FLAG`='0' AND
-              TAB_B.`DISUSE_FLAG`='0'
-    """).strip().format(",".join(prepared_list))
-
-    data_list = wsdb_istc.sql_execute(query_str, [menu, *role_id_list])
-
-    res = False
-    if len(data_list) > 0:
-        privileges = list(set([data['PRIVILEGE'] for data in data_list]))
-        # 強い権限から判定し結果を返す
-        if '0' in privileges:
-            return '0'
-        elif '1' in privileges:
-            return '1'
-        elif '2' in privileges:
-            return '2'
-        else:
-            # 対象の権限以外の場合、最後の値を返す
-            outside_privilege = [x for x in privileges if x not in ['0', '1', '2']]
-            res = outside_privilege[-1]
-
-    if not res:
-        log_msg_args = [menu]
-        api_msg_args = [menu]
-        raise AppException("401-00001", log_msg_args, api_msg_args)  # noqa: F405
-
-    return res
-
-

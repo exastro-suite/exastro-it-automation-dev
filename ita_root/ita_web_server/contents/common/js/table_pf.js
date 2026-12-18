@@ -68,6 +68,7 @@
 //                      （paging: false の）Tableでのみ有効になる
 //   rowMenu          … 行ごとのボタン [{ type, text, icon, action }]（先頭にボタン1つにつき1列を作る）
 //   rowMenuAction    … 行のボタンを押したときの処理 ( type, item ) => void
+//   compactButtons   … true にすると、メニューのボタンをアイコンのみにする（説明はホバーで表示）
 //   headerMenu       … 行の選択によらないボタン [{ type, text, icon, action }]（再読込の右側に追加する）
 //   headerMenuAction … headerMenuのボタンを押したときの処理 ( type ) => Promise
 //                      処理のあと一覧を取得しなおす。falseを返すと取得しなおさない
@@ -481,6 +482,14 @@ setup() {
     if ( fn.typeof( tb.option.deleteAction ) === 'function') {
         menuMainList.push({ button: { icon: 'trash', text: getMessage.FTE00188, type: 'tableDelete',
             action: 'danger', className: 'pfTableSelectButton', disabled: true }, separate: true });
+    }
+    // アイコンのみ表示にする場合は、説明（title）をホバーのポップアップで出す
+    if ( tb.option.compactButtons === true ) {
+        for ( const item of menuMainList.concat( menuSubList ) ) {
+            const button = item.button;
+            button.className = [ button.className, 'popup aiAssistantCompactButton'].filter( v => v ).join(' ');
+            delete button.minWidth;
+        }
     }
     tb.$.header.html( fn.html.operationMenu({ Main: menuMainList, Sub: menuSubList }));
 

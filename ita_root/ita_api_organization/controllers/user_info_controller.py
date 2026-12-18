@@ -15,7 +15,7 @@
 from flask import g
 import connexion
 from common_libs.common import *  # noqa: F403
-from common_libs.common.dbconnect import DBConnectWs
+from common_libs.common.dbconnect import DBConnectWs, DBConnectOrg
 from common_libs.api import api_filter
 from libs import user_info
 
@@ -151,14 +151,23 @@ def get_widget_settings(organization_id, workspace_id):  # noqa: E501
     """
     # DB接続
     objdbca = DBConnectWs(workspace_id)  # noqa: F405
+    objdborg = DBConnectOrg(organization_id)  # noqa: F405
 
     try:
         # メニューのカラム情報を取得
         data = user_info.collect_widget_settings(objdbca)
+
+        # オーガナイゼーションからai_assistantドライバの情報取得
+        org_noinstall_driver = objdborg.get_no_install_driver()
+        ai_assistant_enabled = org_noinstall_driver is None or 'ai_assistant' not in org_noinstall_driver
+        data['ai_assistant'] = {
+            'enabled': ai_assistant_enabled
+        }
     except Exception as e:
         raise e
     finally:
         objdbca.db_disconnect()
+        objdborg.db_disconnect()
     return data,
 
 
