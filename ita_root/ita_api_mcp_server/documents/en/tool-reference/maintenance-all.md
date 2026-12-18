@@ -34,6 +34,7 @@ Performs bulk registration, update, discard, restore, and physical deletion of r
 ```
 
 ## How to use
+- Before writing to an Ansible-Pioneer menu (`os_type_master`, `dialog_type_list`, `dialog_files`, `movement_list_ansible_pioneer`, `movement_dialogue_type_link`, `subst_value_auto_reg_setting_ansible_pioneer`, or a Pioneer parameter sheet), retrieve `menu-reference/pioneer_scenario_building.md` via the `get-document` tool and follow what it says there (identifying the target, showing content before writing, and how to get approval).
 - Use the `list-menu-info` tool in advance to retrieve the attributes of menu items, and specify item values according to those attributes.
 - If the result of the `list-menu-info` tool includes a menu item with `column_type` of `IDColumn`, use the `list-menu-info-pulldown` tool to get the values that can be specified.
 - Optimistic locking is used when performing update, discard, restore, or delete operations. Therefore, use the `menu-filter` tool to retrieve the record and pass it to `records[].parameter` (note: validation is performed using `last_update_date_time`).
