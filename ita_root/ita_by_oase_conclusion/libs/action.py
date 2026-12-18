@@ -29,7 +29,7 @@ from common_libs.conductor.classes.exec_util import ConductorExecuteBkyLibs
 from common_libs.notification.sub_classes.oase import OASENotificationType
 # oase
 from common_libs.oase.const import oaseConst
-from libs.common_functions import addline_msg, getIDtoLabelName
+from libs.common_functions import addline_msg, getIDtoLabelName, send_action_notification
 from libs.notification_data import Notification_data
 from libs.notification_process import NotificationProcessManager
 from libs.writer_process import WriterProcessManager
@@ -54,6 +54,7 @@ class Action():
 
         # 評価結果に登録するアクション情報を取得（ある場合）
         action_id = ruleInfo.get("ACTION_ID", "")
+        ret_action = []
         action_name = ""
         conductor_class_id = None
         conductor_name = ""
@@ -192,7 +193,7 @@ class Action():
         # ⇒ T_OASE_ACTION_LOGへの書き込みは子プロセス（WriterProcess）で行うため、書き込みは行わなくなったためコメントアウト
         # self.wsDb.db_transaction_end(True)
 
-        # アクションの事前処理（通知と承認）
+        # アクションの事前処理（承認）
         if action_id:
             # 事前承認が必要
             # if ruleInfo.get('BEFORE_APPROVAL_PENDING'):
@@ -202,18 +203,51 @@ class Action():
             #     }
             #     self.wsDb.table_update(oaseConst.T_OASE_ACTION_LOG, data_list, 'ACTION_LOG_ID')
             #     self.wsDb.db_commit()
+            pass
 
-            # 通知先が設定されている場合、通知処理(事前通知)を実行する
-            if ruleInfo.get('BEFORE_NOTIFICATION_DESTINATION'):
-                # 2.3の時点では、イベントの情報は空にしておく
-                notification_data = Notification_data(self.wsDb, self.EventObj)
-                before_Action_Event_List = notification_data.getBeforeActionEventList(UseEventIdList, action_log_row, ruleInfo, ret_action[0])
+        # 通知先が設定されている場合、通知処理(事前通知)を実行する（アクションの有無に関わらず）
+        if ruleInfo.get('BEFORE_NOTIFICATION_DESTINATION'):
+            # アクション未設定、またはアクションのレコードが取得できなかった場合はアクション情報なしで通知データを生成する
+            action_entity = ret_action[0] if ret_action else None
+            notification_data = Notification_data(self.wsDb, self.EventObj)
+            before_Action_Event_List = notification_data.getBeforeActionEventList(UseEventIdList, action_log_row, ruleInfo, action_entity)
 
-                tmp_msg = g.appmsg.get_log_message("BKY-90008", ['Advance notice'])
-                g.applogger.info(addline_msg('{}'.format(tmp_msg)))  # noqa: F405
-                NotificationProcessManager.send_notification(before_Action_Event_List, {"notification_type": OASENotificationType.BEFORE_ACTION, "rule_id": rule_id})
+            tmp_msg = g.appmsg.get_log_message("BKY-90008", ['Advance notice'])
+            g.applogger.info(addline_msg('{}'.format(tmp_msg)))  # noqa: F405
 
+            self.process_before_action_notification(rule_id, action_log_row, before_Action_Event_List)
         return action_log_row
+
+    def process_before_action_notification(self, rule_id: str, action_log_row: dict, before_Action_Event_List: list) -> bool:
+        """
+        事前通知の送信およびアクションログの更新処理を行う
+
+        Args:
+            rule_id (str): ルールID
+            action_log_row (dict): アクションログ行データ(ACTION_LOG_ID必須)
+            before_Action_Event_List (list): getBeforeActionEventListで生成した事前通知データ
+                (events / action_log / rule / action / approval と、結論イベント相当の conclusion_event)
+
+        Returns:
+            bool: 通知成功時True、失敗時False
+        """
+        # 通知ジョブへ追加
+        before_action_result = send_action_notification(
+            self.wsDb,
+            before_Action_Event_List,
+            {"notification_type": OASENotificationType.BEFORE_ACTION, "rule_id": rule_id},
+            "before_notification"
+        )
+
+        # アクション結果に追加（JSON文字列に変換）
+        action_log_row['ACTION_RESULT'] = json.dumps({"before_action": before_action_result}, ensure_ascii=False)
+
+        # WriterProcessManagerでアクションログをDBに更新
+        # バッファ上で直前が同じACTION_LOG_IDのinsertの場合はマージされて書き込まれる
+        g.applogger.debug(f"update_oase_action_log: {action_log_row=}")
+        WriterProcessManager.update_oase_action_log(action_log_row)
+
+        return before_action_result["result"]
 
     def generateConclusionLables(self, UseEventIdList, ruleRow, labelMaster, action_label_inheritance_flg, event_label_inheritance_flg):
         # アクションに利用 & 結論イベントに付与 するラベルを生成する

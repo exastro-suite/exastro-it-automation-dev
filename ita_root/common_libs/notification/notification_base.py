@@ -31,6 +31,14 @@ from collections import defaultdict
 # SSTI対策: ユーザー入力のテンプレートはサンドボックス化されたJinja2環境でレンダリングする
 _sandbox_env = SandboxedEnvironment()
 
+# 宛先ID(destination_id)をキーにした辞書でdecision_informationから渡される予約変数と、
+# 通知ジョブ登録APIのfunc_informationsに設定する際のキー(宛先ごとに1値)の対応
+# （複数のServicenow宛先それぞれに異なるsys_id/通知ジョブIDを渡すための変換）
+_PER_DESTINATION_FUNC_INFORMATION_KEYS = {
+    "_servicenow_sys_ids": "_servicenow_sys_id",
+    "_servicenow_notification_ids": "_servicenow_notification_id",
+}
+
 
 class Notification(ABC):
 
@@ -105,7 +113,22 @@ class Notification(ABC):
             "failure_info": [],
             "success_notification_count": 0,
             "failure_notification_count": 0,
-            "failure_create_messages": []
+            "failure_create_messages": [],
+            # 通知キューへの追加に成功した (イベントID, 通知先ID, 通知ジョブID) のリスト
+            "notifications": [],
+            # 通知キューへの追加に失敗したイベントのリスト
+            "failed_events": []
+        }
+
+        # decision_informationの予約変数を、通知ジョブ登録APIのfunc_informationsに追加する
+        # （_servicenow_sys_ids: ServiceNowのPATCH(/api/now/table/incident/{{ sys_id }})用。宛先ID(destination_id)をキーにした辞書）
+        # （_servicenow_notification_ids: 事前通知でsys_idを取得した通知ジョブのID。宛先ID(destination_id)をキーにした辞書）
+        # 宛先ごとに異なる値を使うため、ここでは保持するのみとし、宛先IDが判明する
+        # __call_notification_api_thread内で該当宛先の値だけをfunc_informationsに追加する
+        extra_func_informations_by_destination = {
+            key: decision_information[key]
+            for key in _PER_DESTINATION_FUNC_INFORMATION_KEYS
+            if key in decision_information
         }
 
         # 並列処理でJinja2テンプレートの変換をしてAPI実行まで
@@ -125,10 +148,12 @@ class Notification(ABC):
                         "id": template_item.get("id"),
                         "message": message,
                         "IS_DEFAULT": template_item.get("IS_DEFAULT"),
+                        # 通知ジョブのIDと元イベントを紐付けるためにイベントIDを保持する
+                        "event_id": str(item.get("_id")),
                     })
             # __call_notification_api_threadではAPI送信部分については例外発生させない
             # メッセージ周りの変数の挙動で例外発生した場合は例外として挙がってくる
-            return cls.__call_notification_api_thread(message_list, notification_destination, organization_id, workspace_id, user_id, language), err_list
+            return cls.__call_notification_api_thread(message_list, notification_destination, organization_id, workspace_id, user_id, language, extra_func_informations_by_destination), err_list
 
         notification_batch_size = int(os.environ.get("NOTIFICATION_BATCH_SIZE", 100))  # 一度に送る件数
         MAX_WORKERS = int(os.environ.get("MAX_WORKER_THREAD_POOL_SIZE", 12))
@@ -139,8 +164,25 @@ class Notification(ABC):
         error_message_list = []
         _error_message_list = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            futures = [executor.submit(process_event_call_api, event_list[i: i + notification_batch_size], organization_id, workspace_id, user_id, language) for i in range(0, len(event_list), notification_batch_size)]
-            for future in concurrent.futures.as_completed(futures):
+            # future と各スレッドに渡した引数を紐付け用
+            future_to_batch = {}
+            for i in range(0, len(event_list), notification_batch_size):
+                batch_events = event_list[i: i + notification_batch_size]
+                # submit
+                future = executor.submit(
+                    process_event_call_api,
+                    batch_events,
+                    organization_id,
+                    workspace_id,
+                    user_id,
+                    language
+                )
+                # futureの引数を記録
+                future_to_batch[future] = batch_events
+
+            # 完了を待ち: as_completed
+            for future in concurrent.futures.as_completed(future_to_batch):
+                used_batch = future_to_batch[future]
                 try:
                     tmp_result, _error_message_list = future.result()
                     error_message_list = [g.appmsg.get_log_message("BKY-80024", [m[0], m[1]]) for m in _error_message_list] if _error_message_list else []
@@ -150,12 +192,20 @@ class Notification(ABC):
                     result["success_notification_count"] = result["success_notification_count"] + tmp_result["success_notification_count"]
                     result["failure_notification_count"] = result["failure_notification_count"] + tmp_result["failure_notification_count"]
                     result["failure_create_messages"].extend(error_message_list)
+                    # 通知キューへの追加に成功した分の (イベントID, 通知先ID, 通知ジョブID) を追加
+                    result["notifications"].extend(tmp_result["notifications"])
+                    if tmp_result["failure"] > 0:
+                        # PFの通知APIは1リクエスト単位で全件登録/全件ロールバックとなるため、
+                        # 失敗した場合はこのバッチのイベントすべてが通知キューに追加できていない
+                        result["failed_events"].extend(used_batch)
                 except Exception as e:
                     # スレッドで例外が発生した場合の処理
                     # スレッド処理全体は継続させ、resultに詰めておく
                     g.applogger.error(f"ThreadPoolExecutor failed: {e}")
                     result["failure"] = result["failure"] + 1
                     result["failure_info"].append(f"Thread exception: {e}")
+                    # スレッドが例外終了した場合もこのバッチのイベントは通知キューに追加できていない
+                    result["failed_events"].extend(used_batch)
 
         g.applogger.debug(g.appmsg.get_log_message("BKY-80013", [result]))
         g.applogger.info(g.appmsg.get_log_message("BKY-80001"))
@@ -557,7 +607,7 @@ class Notification(ABC):
         return result
 
     @classmethod
-    def __call_notification_api_thread(cls, message_list, notification_destination, organization_id, workspace_id, user_id, language):
+    def __call_notification_api_thread(cls, message_list, notification_destination, organization_id, workspace_id, user_id, language, extra_func_informations_by_destination=None):
         """並列処理用の通知API呼び出しメソッド\n
             失敗時のログは戻り値のresult内に含める\n
             ループ処理であるためその瞬間に例外を発生させず、呼び出し元で処理結果を判断させる\n
@@ -569,6 +619,8 @@ class Notification(ABC):
                 workspace_id: ワークスペースID
                 user_id: ユーザーID
                 language: 言語設定
+                extra_func_informations_by_destination: 通知ジョブ登録APIのfunc_informationsに追加する値(予約変数)を、
+                    宛先ID(destination_id)をキーにした辞書で保持したもの(_PER_DESTINATION_FUNC_INFORMATION_KEYS参照)
             Returns:
                 result (dict): 処理結果を含む辞書
         """
@@ -582,7 +634,9 @@ class Notification(ABC):
             "failure": 0,
             "failure_info": [],
             "success_notification_count": 0,
-            "failure_notification_count": 0
+            "failure_notification_count": 0,
+            # 通知キューへの追加に成功した (イベントID, 通知先ID, 通知ジョブID) のリスト
+            "notifications": [],
         }
 
         # HTTP通信用のヘッダー作成
@@ -600,34 +654,55 @@ class Notification(ABC):
             # このmsg_idは通知テンプレートの通知先設定を格納してある
             # このIDはPFの通知先設定IDと一致する
             msg_id = m.get("id")
+            # 送信後に通知ジョブのIDを元イベントへ紐付けるため、メッセージとイベントIDを組で保持する
+            each_message = (m.get("event_id"), m["message"])
             # 通知テンプレートの通知先設定はMultiSelectIDカラムなのでリスト or Noneで来るはず
             if isinstance(msg_id, list):
                 for i in msg_id:
-                    message_map[i].append(m["message"])
+                    message_map[i].append(each_message)
             # なのでここの処理に来ないと思うが、単体実行側(__call_notification_api)の処理に揃えておく
             elif msg_id is not None:
-                message_map[msg_id].append(m["message"])
+                message_map[msg_id].append(each_message)
             # ▼デフォルトメッセージ定義の処理
             # 通知テンプレートの設定で通知先設定に指定されていない通知先に対してはこのメッセージを使う
             # この関数の呼び出し元(OASE.bulksend)がイベント種別ごとに呼ばれているので、
             # IS_DEFAULT="●"に合致するメッセージは初期データの1件のみ
             # (msg_idはNoneで来るので注意)
             if m.get("IS_DEFAULT") == "●":
-                default_message.append(m["message"])
+                default_message.append(each_message)
+
+        def _get_dest_func_informations(dest_id):
+            # 宛先ID(dest_id)に対応する値だけをfunc_informationsに追加する（宛先ごとに異なる値のため）
+            dest_func_informations = {}
+            for plural_key, singular_key in _PER_DESTINATION_FUNC_INFORMATION_KEYS.items():
+                per_destination_values = (extra_func_informations_by_destination or {}).get(plural_key)
+                if isinstance(per_destination_values, dict) and dest_id in per_destination_values:
+                    dest_func_informations[singular_key] = per_destination_values[dest_id]
+            return dest_func_informations
 
         # 通知先設定毎に送信用のbodyを作成
         # 1つのbodyにまとめた方が効率よい
         request_data = []
+        # request_dataと同じ並びで(イベントID, 通知先ID)を保持する
+        # PFの通知APIは通知ジョブのIDをリクエストした順番で返すため、この並びで紐付けできる
+        request_event_keys = []
         for dest_id in notification_destination:
             message = message_map.get(dest_id, default_message)
-            for each_m in message:
+            dest_func_informations = _get_dest_func_informations(dest_id)
+            for event_id, each_m in message:
                 if each_m:
                     notification_data = {
                         **cls._get_data(),
                         "destination_id": dest_id,
                         "message": each_m
                     }
+                    if dest_func_informations:
+                        notification_data["func_informations"] = {
+                            **notification_data.get("func_informations", {}),
+                            **dest_func_informations
+                        }
                     request_data.append(notification_data)
+                    request_event_keys.append((event_id, dest_id))
 
         # internal-api経由で通知APIを呼び出す準備
         api_url = f"http://{host_name}:{port}/internal-api/{organization_id}/platform/workspaces/{workspace_id}/notifications"
@@ -655,8 +730,20 @@ class Notification(ABC):
                 result["failure_info"].append(f"API Failed: {response.status_code}")
                 result["failure_notification_count"] = len(request_data)
             else:
-                result["success"] = 1
-                result["success_notification_count"] = len(request_data)
+                # 通知ジョブのIDのリストを取得する
+                # レスポンスの解析で例外が発生した場合はsuccessを立てる前にexceptへ抜ける
+                notification_id_list = response.json()['data']
+                if len(notification_id_list) != len(request_data):
+                    # 件数が合わない場合は通知ジョブのIDを元イベントへ正しく紐付けできないため失敗扱いにする
+                    result["failure"] = 1
+                    result["failure_info"].append(f"Unexpected response count: request={len(request_data)}, response={len(notification_id_list)}")
+                    result["failure_notification_count"] = len(request_data)
+                else:
+                    result["success"] = 1
+                    result["success_notification_count"] = len(request_data)
+                    # リクエストした順番で通知ジョブのIDが返るため、イベントID/通知先IDと紐付けて詰める
+                    for (event_id, dest_id), notification_id in zip(request_event_keys, notification_id_list):
+                        result["notifications"].append((event_id, dest_id, notification_id))
 
         except Exception as e:
             result["failure"] = 1

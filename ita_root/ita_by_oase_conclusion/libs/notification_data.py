@@ -23,7 +23,7 @@ import re
 from common_libs.common.mongoconnect.mongoconnect import MONGOConnectWs
 from common_libs.common.mongoconnect.const import Const as mongoConst
 from common_libs.oase.const import oaseConst
-from libs.common_functions import addline_msg
+from libs.common_functions import addline_msg, buildConclusionEvent
 
 class Notification_data():
     """事前通知・事後通知のテンプレートに適用するデータを作成するクラス
@@ -154,6 +154,9 @@ class Notification_data():
         else:
             before_action['action'] = self.getDefaultForAction()
 
+        # 結論イベント相当
+        before_action['conclusion_event'] = self.getConclusionEvent(rule_entiry, action_log_entity)
+
         # 承認情報
         before_action['approval'] = self.approval()
 
@@ -236,6 +239,10 @@ class Notification_data():
         else:
             after_action['conductor'] = self.getDefaultForConductor()
 
+        # 結論イベント相当
+        # 評価結果にルール情報(RULE_ID, RULE_NAME, RULE_LABEL_NAME, TTL)を結合済みのため、ルール情報としても使用する
+        after_action['conclusion_event'] = self.getConclusionEvent(action_log_entity, action_log_entity)
+
         # 承認情報
         after_action['approval'] = self.approval()
 
@@ -243,6 +250,28 @@ class Notification_data():
         after_action_list.append(after_action)
 
         return after_action_list
+
+    def getConclusionEvent(self, rule_entity, action_log_entity):
+        """結論イベント相当のデータ取得（結論ラベル設定で既にマージ済みのラベル(CONCLUSION_EVENT_LABELS)を元に、結論イベント形式のデータを再構築したもの）
+
+        Args:
+            rule_entity (dict): ルール情報(RULE_ID, RULE_NAME, RULE_LABEL_NAME, TTL)
+            action_log_entity (dict): 評価結果(EVENT_ID_LIST, CONCLUSION_EVENT_LABELS)
+
+        Returns:
+            dict: 結論イベント相当（生成できない場合は空のdict）
+        """
+        if not rule_entity or not action_log_entity or not action_log_entity.get('CONCLUSION_EVENT_LABELS'):
+            return {}
+
+        conclusion_event = buildConclusionEvent(rule_entity, action_log_entity.get('EVENT_ID_LIST', ''), action_log_entity['CONCLUSION_EVENT_LABELS'])
+
+        # eventsと同じ日時書式に揃える（ネストしたデータは通知時の日時変換(_convert_message)の対象外のため）
+        conclusion_event['labels']['_exastro_fetched_time'] = self.formatDateTime(conclusion_event['labels']['_exastro_fetched_time'])
+        conclusion_event['labels']['_exastro_end_time'] = self.formatDateTime(conclusion_event['labels']['_exastro_end_time'])
+        conclusion_event['exastro_created_at'] = self.formatDateTime(conclusion_event['exastro_created_at'])
+
+        return conclusion_event
 
     def geEventList(self, eventIdList):
         """イベント情報取得

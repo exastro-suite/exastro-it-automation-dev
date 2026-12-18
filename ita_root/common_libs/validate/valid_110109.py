@@ -92,17 +92,14 @@ def external_valid_menu_before(objdbca, objtable, option):
         retBool = False
         msg = g.appmsg.get_api_message("499-01811")
         return retBool, msg, option,
-    # 事前通知の通知先が選択されていて、アクションIDが未選択の場合
-    if before_notice_dest and not action_id:
-        retBool = False
-        msg = g.appmsg.get_api_message("499-01826")
-        return retBool, msg, option,
     # 事後通知の通知先が選択されていて、通知が未選択の場合
     if after_notice_dest and not after_notice:
         retBool = False
         msg = g.appmsg.get_api_message("499-01812")
         return retBool, msg, option,
-    # 事後通知の通知先が選択されていて、アクションIDが未選択の場合
+
+    # 事後通知が設定されているが、アクションが設定されていない場合
+    # （アクション未設定のルールは判定直後に完了扱いとなり、バックヤード処理上事後通知が送信されないため）
     if after_notice_dest and not action_id:
         retBool = False
         msg = g.appmsg.get_api_message("499-01826")

@@ -359,10 +359,15 @@ def test_call_notification_api_thread_complex_message_mapping(app_context_with_m
     # 環境変数のモック
     mocker.patch.dict(os.environ, {'PLATFORM_API_HOST': 'localhost', 'PLATFORM_API_PORT': '8080'})
 
-    # requestsのモック
-    mock_response = MagicMock()
-    mock_response.status_code = 200
-    mock_request = mocker.patch('requests.Session.request', return_value=mock_response)
+    # requestsのモック(通知ジョブIDはリクエスト件数分返す)
+    def fake_request(method, url, timeout, headers, data):
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        request_data = json.loads(data)
+        mock_response.json.return_value = {"data": [f"job-{i}" for i in range(len(request_data))]}
+        return mock_response
+
+    mock_request = mocker.patch('requests.Session.request', side_effect=fake_request)
 
     # _get_dataのモック(モックするまでもなく固定値だけど)
     mocker.patch.object(MockNotification, '_get_data', return_value={"func_id": "1102", "func_informations": {"menu_group_name": "OASE"}})
@@ -513,10 +518,15 @@ def test_call_notification_api_thread_default_message_only(mocker):
     # 環境変数のモック
     mocker.patch.dict(os.environ, {'PLATFORM_API_HOST': 'localhost', 'PLATFORM_API_PORT': '8080'})
 
-    # requestsのモック
-    mock_response = MagicMock()
-    mock_response.status_code = 200
-    mock_request = mocker.patch('requests.Session.request', return_value=mock_response)
+    # requestsのモック(通知ジョブIDはリクエスト件数分返す)
+    def fake_request(method, url, timeout, headers, data):
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        request_data = json.loads(data)
+        mock_response.json.return_value = {"data": [f"job-{i}" for i in range(len(request_data))]}
+        return mock_response
+
+    mock_request = mocker.patch('requests.Session.request', side_effect=fake_request)
 
     # _get_dataのモック(モックするまでもなく固定値だけど)
     mocker.patch.object(MockNotification, '_get_data', return_value={"func_id": "1102", "func_informations": {"menu_group_name": "OASE"}})
@@ -567,6 +577,39 @@ def test_call_notification_api_thread_default_message_only(mocker):
     assert dest_messages.get("DD")[0]["message"] == "Default Message"
 
 
+def test_call_notification_api_thread_response_count_mismatch(mocker):
+    """
+    __call_notification_api_threadで、通知ジョブ登録APIのレスポンス件数がリクエスト件数と
+    一致しない場合、通知ジョブIDを元イベントへ正しく紐付けできないため失敗扱いになることを確認する
+    """
+    mocker.patch.dict(os.environ, {'PLATFORM_API_HOST': 'localhost', 'PLATFORM_API_PORT': '8080'})
+
+    # レスポンスは200だが、returnされたジョブIDの件数がリクエスト件数(2件)より少ない(1件)
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"data": ["job-id-1"]}
+    mocker.patch('requests.Session.request', return_value=mock_response)
+
+    mocker.patch.object(MockNotification, '_get_data', return_value={"func_id": "1102", "func_informations": {}})
+
+    message_list = [
+        {"id": ["AA"], "message": {"title": "Title AA", "message": "Message AA"}, "IS_DEFAULT": None, "event_id": "event1"},
+        {"id": ["BB"], "message": {"title": "Title BB", "message": "Message BB"}, "IS_DEFAULT": None, "event_id": "event2"},
+    ]
+    notification_destination = ["AA", "BB"]
+
+    result = MockNotification._Notification__call_notification_api_thread(
+        message_list, notification_destination, "org1", "ws1", "user1", "ja"
+    )
+
+    # 件数不一致のため失敗扱いになり、notificationsへの不完全な紐付けは残さない
+    assert result["success"] == 0
+    assert result["failure"] == 1
+    assert result["failure_notification_count"] == 2
+    assert result["notifications"] == []
+    assert any("Unexpected response count" in info for info in result["failure_info"])
+
+
 # bulksendのテスト
 def test_bulksend_success(app_context_with_mock_g, mocker):
     """
@@ -607,7 +650,8 @@ def test_bulksend_success(app_context_with_mock_g, mocker):
             "failure": 0,
             "failure_info": [],
             "success_notification_count": 4,
-            "failure_notification_count": 0
+            "failure_notification_count": 0,
+            "notifications": []
         }
     )
 
@@ -726,7 +770,8 @@ def test_bulksend_process_event_call_api_error(app_context_with_mock_g, mocker):
             "failure": 0,
             "failure_info": [],
             "success_notification_count": 0,
-            "failure_notification_count": 0
+            "failure_notification_count": 0,
+            "notifications": []
         }
     )
 
