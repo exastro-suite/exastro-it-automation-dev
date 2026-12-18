@@ -446,6 +446,149 @@ class TestActionStatusMonitorCheckRuleMatch:
         assert action_result["action"]["result"] is True
         assert action_result["action"]["msg"] is None
 
+    def test_check_rule_match_failure_sends_after_notification(self, setup_test_environment, monkeypatch):
+        """
+        正常系: アクション起動失敗時に、事後通知の宛先が設定されていれば事後通知が送信されることを確認する
+
+        起動失敗時はConductorが起動していないため、CONDUCTOR_INSTANCE_IDは空のまま。
+        """
+        env = setup_test_environment
+        ws_db = env["ws_db"]
+        mock_event_obj = env["mock_event_obj"]
+
+        sent_notifications = []
+        after_action_event_list_calls = []
+
+        def fake_send_action_notification(wsDb, event_list, decision_information, result_type):
+            sent_notifications.append((event_list, decision_information, result_type))
+            return {"type": result_type, "result": True, "msg": None, "notification_ids": {}}
+
+        monkeypatch.setattr(
+            "libs.action_status_monitor.send_action_notification",
+            fake_send_action_notification,
+        )
+        monkeypatch.setattr(
+            "libs.action_status_monitor.get_servicenow_sys_ids",
+            lambda notification_ids: {},
+        )
+
+        def fake_getAfterActionEventList(self, action_log_entity):
+            after_action_event_list_calls.append(action_log_entity)
+            return [{}]
+
+        monkeypatch.setattr(
+            "libs.action_status_monitor.Notification_data.getAfterActionEventList",
+            fake_getAfterActionEventList,
+        )
+
+        action_log_data = {
+            "ACTION_LOG_ID": "log006",
+            "RULE_ID": "rule006",
+            "STATUS_ID": oaseConst.OSTS_Rule_Match,
+            "EVENT_ID_LIST": "event007",
+            "DISUSE_FLAG": "0",
+        }
+
+        rule_data = {
+            "RULE_ID": "rule006",
+            "RULE_NAME": "Test Rule 6",
+            "RULE_PRIORITY": "1",
+            "FILTER_A": "filter006",
+            "FILTER_OPERATOR": "",
+            "FILTER_B": "",
+            "ACTION_ID": "action006",
+            "ACTION_LABEL_INHERITANCE_FLAG": "1",
+            "EVENT_LABEL_INHERITANCE_FLAG": "1",
+            "CONCLUSION_LABEL_SETTINGS": "[]",
+            "RULE_LABEL_NAME": "test6",
+            "EVENT_ID_LIST": "event007",
+            "TTL": "300",
+            "AVAILABLE_FLAG": "1",
+            "DISUSE_FLAG": "0",
+            "AFTER_NOTIFICATION": "1",
+            "AFTER_NOTIFICATION_DESTINATION": "dest1",
+        }
+
+        ws_db.table_data[oaseConst.T_OASE_ACTION_LOG] = [action_log_data]
+        ws_db.table_data[oaseConst.T_OASE_RULE] = [rule_data]
+
+        monitor = ActionStatusMonitor(ws_db, mock_event_obj)
+
+        mock_action = MagicMock()
+        mock_action.run.return_value = (False, "apply api failed")
+
+        monitor.checkRuleMatch(mock_action)
+
+        # ステータスが「起動失敗」のままであることを確認
+        updated_log = ws_db.table_data[oaseConst.T_OASE_ACTION_LOG][0]
+        assert updated_log["STATUS_ID"] == oaseConst.OSTS_Launch_Failed
+
+        # 事後通知が送信されたことを確認
+        assert len(sent_notifications) == 1
+        _, decision_information, result_type = sent_notifications[0]
+        assert result_type == "after_notification"
+        assert decision_information["rule_id"] == "rule006"
+
+        # テンプレートに渡るaction_log_entityのSTATUS_IDが「起動失敗」に更新されていることを確認
+        # （action_log.statusがテンプレート上で正しく"Launch failed"になるための前提）
+        assert len(after_action_event_list_calls) == 1
+        assert after_action_event_list_calls[0]["STATUS_ID"] == oaseConst.OSTS_Launch_Failed
+
+        # ACTION_RESULTにafter_actionが追記されていることを確認
+        action_result = json.loads(updated_log["ACTION_RESULT"])
+        assert action_result["action"]["result"] is False
+        assert action_result["after_action"]["result"] is True
+
+    def test_check_rule_match_failure_without_after_notification_destination(self, setup_test_environment, monkeypatch):
+        """正常系: 事後通知の宛先が未設定の場合、起動失敗時に事後通知が送信されないことを確認する"""
+        env = setup_test_environment
+        ws_db = env["ws_db"]
+        mock_event_obj = env["mock_event_obj"]
+
+        sent_notifications = []
+        monkeypatch.setattr(
+            "libs.action_status_monitor.send_action_notification",
+            lambda *a, **k: sent_notifications.append(1),
+        )
+
+        action_log_data = {
+            "ACTION_LOG_ID": "log007",
+            "RULE_ID": "rule007",
+            "STATUS_ID": oaseConst.OSTS_Rule_Match,
+            "EVENT_ID_LIST": "event008",
+            "DISUSE_FLAG": "0",
+        }
+
+        rule_data = {
+            "RULE_ID": "rule007",
+            "RULE_NAME": "Test Rule 7",
+            "RULE_PRIORITY": "1",
+            "FILTER_A": "filter007",
+            "FILTER_OPERATOR": "",
+            "FILTER_B": "",
+            "ACTION_ID": "action007",
+            "ACTION_LABEL_INHERITANCE_FLAG": "1",
+            "EVENT_LABEL_INHERITANCE_FLAG": "1",
+            "CONCLUSION_LABEL_SETTINGS": "[]",
+            "RULE_LABEL_NAME": "test7",
+            "EVENT_ID_LIST": "event008",
+            "TTL": "300",
+            "AVAILABLE_FLAG": "1",
+            "DISUSE_FLAG": "0",
+        }
+
+        ws_db.table_data[oaseConst.T_OASE_ACTION_LOG] = [action_log_data]
+        ws_db.table_data[oaseConst.T_OASE_RULE] = [rule_data]
+
+        monitor = ActionStatusMonitor(ws_db, mock_event_obj)
+
+        mock_action = MagicMock()
+        mock_action.run.return_value = (False, "apply api failed")
+
+        monitor.checkRuleMatch(mock_action)
+
+        assert len(sent_notifications) == 0
+
 
 class TestActionStatusMonitorCheckExecuting:
     """ActionStatusMonitor.checkExecuting メソッドのテストクラス"""

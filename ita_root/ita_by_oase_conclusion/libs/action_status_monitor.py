@@ -18,9 +18,8 @@ import copy
 
 from common_libs.oase.const import oaseConst
 from common_libs.notification.sub_classes.oase import OASE, OASENotificationType
-from libs.common_functions import addline_msg, InsertConclusionEvent, getLabelGroup
+from libs.common_functions import addline_msg, InsertConclusionEvent, getLabelGroup, send_action_notification, get_servicenow_sys_ids
 from libs.notification_data import Notification_data
-from libs.notification_process import NotificationProcessManager
 
 class ActionStatusMonitor():
     def __init__(self, wsDb, EventObj):
@@ -51,8 +50,21 @@ class ActionStatusMonitor():
                 "STATUS_ID": oaseConst.OSTS_Executing  # "2"
             }
 
-            # アクション起動・実行結果の内容を初期設定: type,resultの値を設定
-            action_result = copy.deepcopy(self.template_action_result)
+            # アクション起動・実行結果の内容を初期設定: type,resultの値を設定して追加
+            try:
+                if action_log_row_info.get('ACTION_RESULT'):
+                    action_result = json.loads(action_log_row_info['ACTION_RESULT'])
+                    if isinstance(action_result, dict):
+                        action_result = action_result | copy.deepcopy(self.template_action_result)
+                    else:
+                        action_result = copy.deepcopy(self.template_action_result)
+                else:
+                    action_result = copy.deepcopy(self.template_action_result)
+            except (json.JSONDecodeError, TypeError, AttributeError):
+                # JSON解析エラーまたは不正な形式の場合はテンプレートを使用
+                action_result = copy.deepcopy(self.template_action_result)
+                g.applogger.warning(f"ACTION_LOG_ID:{action_log_row_info['ACTION_LOG_ID']} - Invalid ACTION_RESULT format, using template")
+
             action_result["action"]["type"] = "Conductor"
             action_result["action"]["result"] = True
             data_list.setdefault("ACTION_RESULT", json.dumps(action_result, ensure_ascii=False))
@@ -86,6 +98,19 @@ class ActionStatusMonitor():
 
                 self.wsDb.table_update(oaseConst.T_OASE_ACTION_LOG, data_list, 'ACTION_LOG_ID')
                 self.wsDb.db_commit()
+
+                # 事後通知テンプレートのaction_log.statusに「起動失敗」を反映させるため、
+                # メモリ上のaction_log_row_infoにも更新後のSTATUS_IDを反映する
+                action_log_row_info['STATUS_ID'] = oaseConst.OSTS_Launch_Failed
+
+                # 通知先が設定されている場合、通知処理(事後通知)を実行する
+                # 起動失敗時はConductorが存在しないため、テンプレート上のconductorはデフォルト値(status='')になる
+                self.send_after_notification(
+                    action_log_row_info,
+                    action_log_row_info["ACTION_LOG_ID"],
+                    action_log_row_info.get('RULE_ID'),
+                    data_list.get('ACTION_RESULT')
+                )
             else:
                 # Actionのセットに成功
                 conductor_instance_id = result['conductor_instance_id']
@@ -99,6 +124,77 @@ class ActionStatusMonitor():
                 }
                 self.wsDb.table_update(oaseConst.T_OASE_ACTION_LOG, data_list, 'ACTION_LOG_ID')
                 self.wsDb.db_commit()
+
+    def send_after_notification(self, action_log_row_info: dict, action_log_id: str, rule_id: str, current_action_result: str | None) -> None:
+        """
+        事後通知(AFTER_NOTIFICATION_DESTINATION設定時)の送信と、ACTION_RESULTへの追記を行う
+
+        checkRuleMatch（起動失敗時）とcheckExecuting（Conductor完了/完了異常時）の両方から呼ばれる。
+        起動失敗時はCONDUCTOR_INSTANCE_IDが存在しないため、テンプレート変数のconductorは
+        Notification_data.getAfterActionEventList()内でデフォルト値(status=''等)になる。
+
+        Args:
+            action_log_row_info (dict): 評価結果（T_OASE_ACTION_LOGとT_OASE_RULEの結合済みレコード）
+            action_log_id (str): ACTION_LOG_ID
+            rule_id (str): RULE_ID
+            current_action_result (str | None): 更新前のACTION_RESULT(JSON文字列)。before_actionの通知ジョブID抽出に使用する
+        """
+        if not action_log_row_info.get('AFTER_NOTIFICATION_DESTINATION'):
+            return
+
+        notification_data = Notification_data(self.wsDb, self.EventObj)
+        after_Action_Event_List = notification_data.getAfterActionEventList(action_log_row_info)
+
+        tmp_msg = g.appmsg.get_log_message("BKY-90008", ['Post-event notification'])
+        g.applogger.info(addline_msg('{}'.format(tmp_msg)))  # noqa: F405
+
+        # 既存のACTION_RESULT(before_action / action)を取得する（事前通知のジョブID抽出と、after_actionの追記に使用）
+        try:
+            action_result = json.loads(current_action_result) if current_action_result else {}
+            if not isinstance(action_result, dict):
+                action_result = {}
+        except (json.JSONDecodeError, TypeError):
+            action_result = {}
+            g.applogger.warning(f"ACTION_LOG_ID:{action_log_id} - Invalid ACTION_RESULT format, overwrite with after_action only")
+
+        # 事前通知で登録した通知ジョブのIDを抽出（事前通知なし・失敗時は空リスト）
+        before_action = action_result.get("before_action")
+        before_notification_ids = before_action.get("notification_ids", {}) if isinstance(before_action, dict) else {}
+
+        # 事前通知の通知ジョブからServiceNowのインシデント登録レスポンス（宛先ID(destination_id)ごとのsys_id）を取得
+        servicenow_sys_ids = get_servicenow_sys_ids(before_notification_ids)
+        # sys_idが取得できた宛先のみ、対になる事前通知の通知ジョブIDを残す
+        servicenow_notification_ids = {destination_id: before_notification_ids[destination_id] for destination_id in servicenow_sys_ids}
+        g.applogger.debug(f"ACTION_LOG_ID:{action_log_id} - {before_notification_ids=}, {servicenow_sys_ids=}")
+
+        # 予約変数: テンプレート変数として {{ _servicenow_sys_ids }} で参照できるようにする（宛先ID(destination_id)をキーにした辞書）
+        for after_action_event in after_Action_Event_List:
+            after_action_event["_servicenow_sys_ids"] = servicenow_sys_ids
+
+        after_action_result = send_action_notification(
+            self.wsDb,
+            after_Action_Event_List,
+            {
+                "notification_type": OASENotificationType.AFTER_ACTION,
+                "rule_id": rule_id,
+                # 予約変数: 事前通知でServiceNowに登録したインシデントのsys_id（宛先ID(destination_id)をキーにした辞書。通知ジョブ登録APIのfunc_informationsに追加される）
+                "_servicenow_sys_ids": servicenow_sys_ids,
+                "_servicenow_notification_ids": servicenow_notification_ids,
+            },
+            "after_notification"
+        )
+
+        # 既存のACTION_RESULT(before_action / action)を残したまま、after_actionを追記する
+        action_result["after_action"] = after_action_result
+
+        # 評価結果のACTION_RESULTを更新（事後通知の結果）
+        data_list = {
+            "ACTION_LOG_ID": action_log_id,
+            "ACTION_RESULT": json.dumps(action_result, ensure_ascii=False)
+        }
+        g.applogger.debug(f"after_notification -> table_update: {data_list=}")
+        self.wsDb.table_update(oaseConst.T_OASE_ACTION_LOG, data_list, 'ACTION_LOG_ID')
+        self.wsDb.db_commit()
 
     def checkExecuting(self):
         # 実行中と完了確認済みを抽出
@@ -207,14 +303,9 @@ class ActionStatusMonitor():
             #     self.wsDb.db_commit()
 
             # 通知先が設定されている場合、通知処理(事後通知)を実行する
-            if action_log_row_info.get('AFTER_NOTIFICATION_DESTINATION'):
-
-                notification_data = Notification_data(self.wsDb, self.EventObj)
-                after_Action_Event_List = notification_data.getAfterActionEventList(action_log_row_info)
-
-                tmp_msg = g.appmsg.get_log_message("BKY-90008", ['Post-event notification'])
-                g.applogger.info(addline_msg('{}'.format(tmp_msg)))  # noqa: F405
-                NotificationProcessManager.send_notification(after_Action_Event_List, {"notification_type": OASENotificationType.AFTER_ACTION, "rule_id": rule_id})
+            # 完了（異常）の場合は上でresult=Falseに更新した内容をベースにする
+            current_action_result = UpdateRow.get('ACTION_RESULT') or action_log_row_info.get('ACTION_RESULT')
+            self.send_after_notification(action_log_row_info, action_log_id, rule_id, current_action_result)
 
             # 結論イベント登録
             if UpdateRow['STATUS_ID'] == oaseConst.OSTS_Completed:
