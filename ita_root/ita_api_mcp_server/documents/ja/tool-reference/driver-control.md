@@ -37,6 +37,9 @@ get-driver-status({
 - Ansible-Role: execution_ansible_role / check_operation_status_ansible_role
 - Terraform: Similar pattern
 
+### Before executing Ansible-Pioneer
+`execution_ansible_pioneer`に対して`execute-driver`／`dry-run-driver`を呼ぶ前に、`get-document`ツールで`menu-reference/pioneer_scenario_building.md`を取得し、そこに書かれた進め方（特に、ユーザーが指定した事前確認手順をそのまま実施すること、ドライランの制約を説明すること）に従うこと。
+
 ### Check status
 - **重要（サーバー側監視）:** `execute-driver` または `dryrun-driver` を呼び出すと、サーバーは実行が最終状態に達するまで自動的に監視し、確認済みの結果をツール結果の `driver_execution` オブジェクト内に返します。`driver_execution.monitored_by_server` が `true` の場合は、`driver_execution.instruction` に従ってください:
 ]
