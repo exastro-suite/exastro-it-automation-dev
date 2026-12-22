@@ -1,0 +1,3 @@
+- name: Bulk link verification task A
+  ansible.builtin.debug:
+    msg: "bulk link verification task A"
