@@ -14,7 +14,7 @@
     - 結果は、対象ホスト一覧（差分の有無）と、ホストごとの項目別の明細です。
     - 明細は、項目名・差分有無・パラメータシート1/2の値・備考で構成されます。
 - 比較実行結果におけるファイル項目について
-    - その項目がファイルアップロード項目である場合、`_file_compare_execute_flg.<item>` が `true` になります。
+    - その項目がファイルアップロード項目である場合、`_file_compare_execute_flg.<item>` の値は `true` です。
     - `_file_compare_execute_info.<item>` には次が含まれます:
         - `file_data_diff_flg` : ファイル内容に差分あり
         - `file_name_diff_flg` : ファイル名が異なっている

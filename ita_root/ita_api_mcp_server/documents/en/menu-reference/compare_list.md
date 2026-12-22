@@ -1,5 +1,6 @@
 # compare_list reference
 - Each item
+
 | Item | Content |
 |---|---|
 | `compare_id` | Auto-numbered, so leave it empty during registration. |
@@ -20,5 +21,5 @@
     - Affects the left-right arrangement of comparison results. Clearly state that in "compare A and B," A is 1 and B is 2.
 - Checking existing records
     - Before registration, check with `menu-filter` whether there is an existing configuration for the same sheet combination.
-    - Check including obsolete records, as duplicate names may cause registration failures.
+    - Check including deprecated records, as duplicate names may cause registration failures.
     - If an existing configuration exists, prioritize reusing it as the first option.

@@ -1,5 +1,6 @@
 # compare_list reference
 - 各項目
+
 | 項目 | 内容 |
 |---|---|
 | `compare_id` | 自動採番なので、登録時は空にします。 |

@@ -8,7 +8,7 @@
     - Items with the same name are automatically mapped, and for items with different names, AI proposes and confirms with the user.
     - Mapping priority: same name first, then similar name, then order and type match.
     - For items with ambiguous correspondence, confirm one by one.
-    - Items to exclude: uuid, remarks, discard, last update, operation columns, etc.
+    - Items to exclude: uuid, remarks, deprecated, last update, operation columns, etc.
     - `target_column_*` pulldown cannot be obtained until after the comparison configuration is registered.
 - In case of bundle format (vertical menu)
     - Input values with the same substitution order are compared. Item names are in the format `item_name[input_order]`.
@@ -20,4 +20,4 @@
     - After registration, the results of `compare-execute` will include `_file_compare_execute_*` for this item.
 - When adding comparison detail configuration to an existing comparison configuration
     - Register only the records to be added. Do not update or discard existing records.
-    - Use `menu-filter` to check the next value of `display_order`. (existing value + 1)
+    - Use `menu-filter` to check the next value of `display_order`. (maximum existing value + 1)
