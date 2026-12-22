@@ -1,0 +1,8 @@
+- name: Check logrotate configuration exists
+  ansible.builtin.stat:
+    path: /etc/logrotate.conf
+  register: logrotate_stat
+
+- name: Report logrotate status
+  ansible.builtin.debug:
+    msg: "logrotate.conf present: {{ logrotate_stat.stat.exists }}"
