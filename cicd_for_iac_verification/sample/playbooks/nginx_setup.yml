@@ -1,0 +1,4 @@
+- name: Ensure nginx config directory exists
+  ansible.builtin.file:
+    path: /etc/nginx/conf.d
+    state: directory

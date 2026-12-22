@@ -1,0 +1,4 @@
+- name: Touch a cron cleanup marker file
+  ansible.builtin.file:
+    path: /var/log/cron-cleanup-marker.log
+    state: touch

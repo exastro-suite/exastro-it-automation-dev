@@ -1,0 +1,3 @@
+- name: Placeholder task for repo-root roles directory verification
+  ansible.builtin.debug:
+    msg: "roles directory at repository root is not recognized by CI/CD for IaC"

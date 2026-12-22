@@ -1,0 +1,9 @@
+- name: Install httpd
+  ansible.builtin.package:
+    name: httpd
+    state: present
+
+- name: Start httpd
+  ansible.builtin.service:
+    name: httpd
+    state: started
