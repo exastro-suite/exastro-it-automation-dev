@@ -1,9 +1,8 @@
-- name: Ensure chrony is installed
-  ansible.builtin.package:
-    name: chrony
-    state: present
+- name: Check chrony config file presence
+  ansible.builtin.stat:
+    path: /etc/chrony.conf
+  register: chrony_conf_stat
 
-- name: Ensure chrony is running
-  ansible.builtin.service:
-    name: chronyd
-    state: started
+- name: Report chrony config check result
+  ansible.builtin.debug:
+    msg: "chrony.conf present: {{ chrony_conf_stat.stat.exists }} (CICD for IaC 4-1 verification, no root required)"
