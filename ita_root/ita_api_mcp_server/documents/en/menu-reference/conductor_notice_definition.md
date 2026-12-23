@@ -38,9 +38,10 @@ This menu defines the "destination" and "content" of notifications sent over HTT
 3. **Destination URL** (`notice_url`) and **headers** (`header`, authentication token, etc.)
 4. **Items to include in the message** (title, Conductor name, etc.) → "3.3"
 5. If the work URL is included, the **work confirmation URL** (`fqdn`) → "3.5"
-6. Only when needed: proxy (`proxy_url`, `port_url`), cURL options (`other`), suppression period (`suppress_start`, `suppress_end`), remarks (`remarks`)
+6. Only when needed: proxy (`proxy_url`, `port_url`), suppression period (`suppress_start`, `suppress_end`), remarks (`remarks`)
 
 - Do not decide values automatically without confirmation. For items the user cannot decide, present candidates and confirm
+- The suppression period is effective even if only one of the start and end date and time is specified. **If only the start date and time is specified, there is no end, and notifications from that date and time onward continue to be suppressed unless the setting is changed.** If only the end date and time is specified, notifications up to that date and time are suppressed. When only one of them is specified, confirm with the user that this is intended
 - Confidential information such as authentication tokens in headers is stored in ITA as the `header` value after registration. Handle it with care
 
 ### 2.2 Confirmation before registration (present a list of the contents to register)
@@ -61,7 +62,6 @@ This menu defines the "destination" and "content" of notifications sent over HTT
 > | Message | Title "Conductor status notification", Conductor name, status, ID, start time, execution user, work URL (Adaptive Card format). Full text below |
 > | PROXY URL / PORT | (not set) |
 > | Work confirmation URL | (not set) |
-> | Other | (not set) |
 > | Suppression period | (not set) |
 > | Remarks | (not set) |
 >
@@ -133,8 +133,7 @@ This menu defines the "destination" and "content" of notifications sent over HTT
 | Message (`fields`) | In the table cell, write a summary of the items included (e.g., title, Conductor name, status), and **show the full JSON below the table in a code block, with line breaks and indentation (see "JSON formatting rules" below)** |
 | PROXY URL / PORT | Value, or (not set) |
 | Work confirmation URL (`fqdn`) | Value, or (not set) |
-| Other (`other`) | Value, or (not set) |
-| Suppression start / end date and time | Value (`YYYY/MM/DD HH:MM:SS`), or (not set) |
+| Suppression start / end date and time | Value (`YYYY/MM/DD HH:MM:SS`), or (not set). If only one of them is specified, make it clear which one is not set |
 | Remarks (`remarks`) | Value, or (not set) |
 
 - **JSON formatting rules (display and registration of the message `fields`)**:
@@ -180,12 +179,12 @@ JSON alone makes it hard to imagine how the actual notification will look, so **
 | Notice name (`notice_name`) | Name that identifies the notice definition | Yes |
 | Destination URL (`notice_url`) | Must start with `http://` or `https://` | Yes |
 | Header (`header`) | **JSON object format** (arrays are not allowed). Example: `{"Content-Type": "application/json"}` | Yes |
-| Message (`fields`) | Request body (CURLOPT_POSTFIELDS). JSON format → "3.3" | Yes |
+| Message (`fields`) | Request body sent to the destination. JSON format → "3.3" | Yes |
 | PROXY URL (`proxy_url`) | Only when a proxy is required. Must start with `http://` or `https://` | - |
 | PROXY PORT (`port_url`) | Only when a proxy is required | - |
 | Work confirmation URL (`fqdn`) | Required when using `__JUMP_URL__` → "3.5" | - |
-| Other (`other`) | Only when specifying cURL options in JSON (example: `{"CURLOPT_TIMEOUT":"10"}`) | - |
-| Suppression start / end date and time (`suppress_start` / `suppress_end`) | Period during which notifications are to be suppressed (`YYYY/MM/DD HH:MM:SS`). No notification is sent within the period when both are specified | - |
+| Other (`other`) | **Discontinued item (invalid). It is not shown on the screen, and setting it has no effect. Do not ask the user about it and do not set it** | - |
+| Suppression start / end date and time (`suppress_start` / `suppress_end`) | Period during which notifications are to be suppressed (`YYYY/MM/DD HH:MM:SS`). **Effective even if only one of them is specified.** Both specified: suppressed within the period from start to end / start only: from that date and time, **continues to be suppressed unless the setting is changed** (no end) / end only: suppressed up to that date and time. If neither is specified, nothing is suppressed | - |
 | Remarks (`remarks`) | Free text | - |
 
 ### 3.2 Notice name (notice_name)
@@ -194,7 +193,7 @@ JSON alone makes it hard to imagine how the actual notification will look, so **
 - If the user cannot decide, present candidates based on the destination service name and purpose and confirm. Do not decide automatically without confirmation
 - It is different from the message title (below). However, only when you want to display the notice name in the message, it can be referenced with `__NOTICE_NAME__` (also confirm whether the user wants to display it)
 
-### 3.3 Message (fields / CURLOPT_POSTFIELDS)
+### 3.3 Message (fields)
 - This item sets the request body sent to the destination
 - **Required**. It is validated with `json.loads` before registration, and registration fails if it is not valid JSON
 - It must have a JSON structure accepted by the destination service (ITA does not restrict the format)
