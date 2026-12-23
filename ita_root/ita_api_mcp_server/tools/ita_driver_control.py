@@ -88,6 +88,7 @@ menu_name_rest actually needs to be accessible depends on the value of
     that same function, lines 72-80), so the @tool decorator's required_menu
     lists these three instead.
 """
+import base64
 import os
 from urllib.parse import quote
 
@@ -337,6 +338,28 @@ def tool_dry_run_driver(arguments: dict, payload: dict) -> dict:
     }
 
 
+def _detext_execution_list_file_fields(result_data: dict) -> None:
+    """
+    execution_list.file配下に残るBASE64本体をテキストに変換する(result_dataを直接書き換える)
+
+    Decode the remaining Base64 file values under execution_list.file into plain text (mutates result_data in place).
+    """
+    file_data = (result_data.get("execution_list") or {}).get("file")
+    if not isinstance(file_data, dict):
+        return
+    for col_name, b64_content in file_data.items():
+        if not b64_content:
+            continue
+        try:
+            file_data[col_name] = base64.b64decode(b64_content).decode("utf-8")
+        except Exception as e:
+            g.applogger.info(
+                "get-driver-status: failed to decode file column '{}' as text, "
+                "omitting its content: {}".format(col_name, e)
+            )
+            file_data[col_name] = "(content omitted: not decodable as text)"
+
+
 @tool(
     name="get-driver-status",
     description="Get the status of a driver execution by execution number.",
@@ -426,8 +449,14 @@ def tool_get_driver_status(arguments: dict, payload: dict) -> dict:
         g.applogger.info("Failed to get driver status: {} - {}".format(req.status_code, req.text))
         raise HTTPException("get-driver-status", req)
 
+    result = req.json()
+
+    # execution_list.file配下に残るBASE64本体をテキスト化する
+    if isinstance(result, dict) and isinstance(result.get("data"), dict):
+        _detext_execution_list_file_fields(result["data"])
+
     return {
-        "result": req.json(),
+        "result": result,
         "message": "Driver status retrieved successfully.",
         "organization_id": organization_id,
         "workspace_id": workspace_id,
