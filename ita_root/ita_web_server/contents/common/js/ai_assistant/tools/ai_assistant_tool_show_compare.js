@@ -212,14 +212,25 @@ normalize( toolUse ) {
         if ( name && !names.includes( name ) && hosts.some(( host ) => host.cells.has( name )) ) names.push( name );
     }
 
+    // 基準日時は、LLMが渡した値を優先し、無い（最新指定で空文字・省略）ときは比較結果の「オペレーション/基準日時」から補う。
+    // （LLMの入力に依存すると、ライブ表示と履歴復元で日時の有無が食い違うため）
+    const dateKey = ( data ) => Object.keys( data ?? {}).find(( key ) => /(基準日時|base[ _]?date[ _]?time)$/i.test( key ) ),
+          dateOf = ( n ) => {
+              for ( const host of Object.values( compareData ) ) {
+                  const data = host?.[`target_data_${n}`], key = dateKey( data ), value = ( key )? data[ key ]: null;
+                  if ( typeof value === 'string' && value.trim() !== '') return value.trim();
+              }
+              return '';
+          };
+
     const compare = text( input.compare );
     return {
         title: compare,
         names: names,
         sheetA: String( menus[0] ?? ''),
         sheetB: String( menus[1] ?? ''),
-        baseDate1: text( input.base_date_1 ),
-        baseDate2: text( input.base_date_2 ),
+        baseDate1: text( input.base_date_1 ) || dateOf( 1 ),
+        baseDate2: text( input.base_date_2 ) || dateOf( 2 ),
         hosts: hosts
     };
 }
