@@ -52,7 +52,7 @@ static get definition() {
         name: AiAssistantToolShowCompare.toolName,
         description: 'MCPツール compare-execute の比較結果を、ユーザーの画面（チャット欄）に表示するための画面専用ツール。'
             + 'compare-execute の結果データ（result.data）を、加工・要約・省略せずそのまま data に渡すこと。'
-            + '比較名（compare）と基準日時（base_date_1、base_date_2）は compare-execute に渡した値を必ず添えること（基準日時が最新の場合は空文字）。'
+            + '比較名（compare）と基準日時（base_date_1、base_date_2）は compare-execute に渡した値を必ず添えること（省略不可。表示に使う）。'
             + '差分のあるホスト・項目の強調や、ファイル項目の差分（ファイル差分詳細ボタン）は画面側で自動的に行われる。'
             + 'このツールで表示した結果と同じ内容を、テキスト応答（Markdown）や display_html で重複して出力してはいけない。'
             + '表示後は、差異の要点（差分件数や気になる値）を短い文章で補足するだけに留めること。'
@@ -66,18 +66,18 @@ static get definition() {
                 },
                 base_date_1: {
                     type: 'string',
-                    description: '基準日時1（compare-execute に渡した base_date_1）。最新を指定した場合は空文字。'
+                    description: '基準日時1（compare-execute に渡した base_date_1 をそのまま渡す。省略不可）。'
                 },
                 base_date_2: {
                     type: 'string',
-                    description: '基準日時2（compare-execute に渡した base_date_2）。最新を指定した場合は空文字。'
+                    description: '基準日時2（compare-execute に渡した base_date_2 をそのまま渡す。省略不可）。'
                 },
                 data: {
                     type: 'object',
                     description: 'compare-execute の結果データ（result.data）をそのまま渡す。config、compare_data、compare_diff_flg を含む。'
                 }
             },
-            required: [ 'compare', 'data' ]
+            required: [ 'compare', 'base_date_1', 'base_date_2', 'data' ]
         }
     };
 }
@@ -212,8 +212,7 @@ normalize( toolUse ) {
         if ( name && !names.includes( name ) && hosts.some(( host ) => host.cells.has( name )) ) names.push( name );
     }
 
-    // 基準日時は、LLMが渡した値を優先し、無い（最新指定で空文字・省略）ときは比較結果の「オペレーション/基準日時」から補う。
-    // （LLMの入力に依存すると、ライブ表示と履歴復元で日時の有無が食い違うため）
+    // 基準日時は、LLMが渡した値（compare-execute に渡したものと同じ）を使い、無いときだけ比較結果の「オペレーション/基準日時」から補う。
     const dateKey = ( data ) => Object.keys( data ?? {}).find(( key ) => /(基準日時|base[ _]?date[ _]?time)$/i.test( key ) ),
           dateOf = ( n ) => {
               for ( const host of Object.values( compareData ) ) {
