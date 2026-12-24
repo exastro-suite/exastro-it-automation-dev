@@ -301,6 +301,8 @@ static get uiToolClasses() {
         AiAssistantToolDisplayHtml,
         AiAssistantToolDownloadAttachmentFile,
         AiAssistantToolShowConductorClass,
+        AiAssistantToolShowCompare,
+        AiAssistantToolShowParameterCollection,
         AiAssistantToolOpenMenu,
         AiAssistantToolSetMenuGroupIcon
     ];
