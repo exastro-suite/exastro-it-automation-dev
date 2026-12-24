@@ -2,7 +2,7 @@
 
 ## how to use compare-execute
 - Parameters
-    - `menu` is typically `compare-execute`.
+    - `menu` is typically `compare_execute`.
     - `compare` is the name of the comparison configuration (`compare_name`).
     - `base_date_1` and `base_date_2` are in `YYYY/MM/DD hh:mm:ss` format.
     - `host` is a list of hostnames; if omitted, all hosts are targeted.
@@ -22,6 +22,7 @@
         - `parameter`: Arguments to pass to `compare-files`
           (compare / base_date_1 / base_date_2 / host / copmare_target_column)
           Keys are expressed as `copmare_*`
+        - `file_target`: Where to get the files of each sheet (`menu_name_rest` / `uuid` / `column_name_rest` / `file_name` for each of `target_data_1` / `target_data_2`). `show_compare` uses it for downloading and previewing files (pass it through as-is)
     - Even if `file_name_diff_flg` is `false` and `_data_diff_flg` is `false`, there may still be differences in the file item content. Use `file_data_diff_flg` to determine whether it's worth checking file differences.
 - Information not included in results
     - Record number, hostname, operation name, and base date/time are not included in the results.
@@ -33,15 +34,15 @@
 - Pull-down and parameter sheet reference items
     - If the reference target is deprecated, it displays as "ID conversion failed (X)".
 - Display method
-    - Results are displayed with the `display tool`. Pass the result data from `compare-execute` (`result.data`) directly along with the comparison name and base dates 1 and 2.
+    - Results are displayed with `show_compare` (the display tool). Pass the result data from `compare-execute` (`result.data`) directly along with the comparison name and base dates 1 and 2.
     - Do not use `display_html` to display result data.
-    - Parameter differences and file differences are displayed with the `display tool`. Do not duplicate the same content in Markdown output.
+    - Parameter differences and file differences are displayed with `show_compare` (the display tool). Do not duplicate the same content in Markdown output.
     - Comparison results are not returned to the AI. After displaying comparison results, add a summary of the differences.
     - Emphasize hosts and items with differences, and do not duplicate the same content in Markdown output.
 
 ## how to use compare-files
 - Parameters
-    - `menu` is typically `compare-execute`.
+    - `menu` is typically `compare_execute`.
     - The values for `compare`, `base_date_1`, and `base_date_2` are the same as those for the `compare-execute` tool.
     - `host` is a single hostname. To handle multiple hosts, call this tool for each host.
     - `compare_target_column` is the item name with input order (e.g., `File[1]`). Use the value from `_file_compare_execute_info.<item>.parameter.copmare_target_column`.

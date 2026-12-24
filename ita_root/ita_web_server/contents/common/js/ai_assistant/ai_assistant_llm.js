@@ -1101,56 +1101,57 @@ buildUserMessage( prompt, files, options = {} ) {
 
     let content = [];
     if ( typeof prompt === 'object' && prompt !== null ) {
-        // ツールの実行結果（contentブロックの配列）
-        content = prompt;
+        // ツールの実行結果（contentブロックの配列。選択肢への回答など）。
+        // tool_result は content の先頭に置く必要があるため、ファイル実体はその後ろへ追加する。
+        content = [ ...( Array.isArray( prompt ) ? prompt : [ prompt ]) ];
     } else {
         content.push({
             'type': 'text',
             'text': prompt
         });
+    }
 
-        // useLlm=true のファイルはファイルの実体（base64）もcontentに追加する
-        // Anthropic Messages API準拠：画像（image）とPDF（document）のみネイティブ添付できる
-        const supportedImageTypes = [ 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-        for ( const file of fileList ) {
-            // 実体（base64のdata または 生テキストのtext）が無ければスキップ
-            if ( !file.useLlm || ( !file.data && typeof file.text !== 'string') ) continue;
-            const mimeType = file.mimeType || file.mime_type || '';
-            if ( supportedImageTypes.includes( mimeType ) ) {
-                // 画像
-                content.push({
-                    'type': 'image',
-                    'source': {
-                        'type': 'base64',
-                        'media_type': mimeType,
-                        'data': file.data
-                    }
-                });
-            } else if ( mimeType === 'application/pdf') {
-                // PDF
-                content.push({
-                    'type': 'document',
-                    'source': {
-                        'type': 'base64',
-                        'media_type': 'application/pdf',
-                        'data': file.data
-                    },
-                    'title': file.filename ?? file.file_id ?? 'document'
-                });
-            } else if ( typeof file.text === 'string') {
-                // テキストファイルは生テキストのドキュメントとして渡す
-                content.push({
-                    'type': 'document',
-                    'source': {
-                        'type': 'text',
-                        'media_type': 'text/plain',
-                        'data': file.text
-                    },
-                    'title': file.filename ?? file.file_id ?? 'document'
-                });
-            }
-            // 上記以外の形式は実体を渡せない（file_idのメタ情報のみ）
+    // useLlm=true のファイルはファイルの実体（base64）もcontentに追加する
+    // Anthropic Messages API準拠：画像（image）とPDF（document）のみネイティブ添付できる
+    const supportedImageTypes = [ 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    for ( const file of fileList ) {
+        // 実体（base64のdata または 生テキストのtext）が無ければスキップ
+        if ( !file.useLlm || ( !file.data && typeof file.text !== 'string') ) continue;
+        const mimeType = file.mimeType || file.mime_type || '';
+        if ( supportedImageTypes.includes( mimeType ) ) {
+            // 画像
+            content.push({
+                'type': 'image',
+                'source': {
+                    'type': 'base64',
+                    'media_type': mimeType,
+                    'data': file.data
+                }
+            });
+        } else if ( mimeType === 'application/pdf') {
+            // PDF
+            content.push({
+                'type': 'document',
+                'source': {
+                    'type': 'base64',
+                    'media_type': 'application/pdf',
+                    'data': file.data
+                },
+                'title': file.filename ?? file.file_id ?? 'document'
+            });
+        } else if ( typeof file.text === 'string') {
+            // テキストファイルは生テキストのドキュメントとして渡す
+            content.push({
+                'type': 'document',
+                'source': {
+                    'type': 'text',
+                    'media_type': 'text/plain',
+                    'data': file.text
+                },
+                'title': file.filename ?? file.file_id ?? 'document'
+            });
         }
+        // 上記以外の形式は実体を渡せない（file_idのメタ情報のみ）
     }
 
     const userMessage = {

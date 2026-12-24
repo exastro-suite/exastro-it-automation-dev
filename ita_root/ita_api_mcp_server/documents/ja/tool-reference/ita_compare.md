@@ -2,7 +2,7 @@
 
 ## how to use compare-execute
 - パラメータ
-    - `menu` は通常 `compare-execute`です。
+    - `menu` は通常 `compare_execute`です。
     - `compare` は比較設定の名前（ `compare_name` ）です。
     - `base_date_1` と `base_date_2` は `YYYY/MM/DD hh:mm:ss` 形式です。
     - `host` はホスト名のリストで、省略すると全ホストが対象です。
@@ -22,6 +22,7 @@
         - `parameter` : `compare-files` に渡す引数
           (compare / base_date_1 / base_date_2 / host / copmare_target_column)
           キーは `copmare_*` のように表記される
+        - `file_target` : 各シートのファイルの取得先（ `target_data_1` / `target_data_2` ごとの `menu_name_rest` / `uuid` / `column_name_rest` / `file_name` ）。`show_compare` が、ファイルのダウンロード・プレビューに使う（そのまま渡すこと）
     - 仮に `file_name_diff_flg` が `false` かつ `_data_diff_flg` が `false` の場合でも、ファイル項目の内容に差分がある可能性があります。ファイル差分を確認する価値があるかどうかを `file_data_diff_flg` で判断してください。
 - 結果に含まれない情報
     - レコード番号、ホスト名、オペレーション名、基準日時は結果に出ません。
@@ -33,15 +34,15 @@
 - プルダウン・パラメータシート参照項目
     - 参照先が廃止済みの場合は「ID変換失敗(X)」と表示されます。
 - 表示方法
-    - 結果は `表示ツール` で表示します。 `compare-execute`の結果データ（ `result.data` ）をそのまま、比較名称と基準日時1、2と共に渡してください。
+    - 結果は `show_compare`(表示ツール) で表示します。 `compare-execute`の結果データ（ `result.data` ）をそのまま、比較名称と基準日時1、2と共に渡してください。
     - 結果データの表示に `display_html` を使用しないでください。
-    - パラメータの差分とファイル差分は `表示ツール` で表示します。同じ内容をMarkdownでも重ねて出力しないでください。
+    - パラメータの差分とファイル差分は `show_compare`(表示ツール) で表示します。同じ内容をMarkdownでも重ねて出力しないでください。
     - 比較結果の表示結果はAIに返りません。比較結果の表示後には差分の要約を追記してください。
     - 差分があるホストと項目を強調し、同じ内容を Markdown でも重ねて出力しないでください。
 
 ## how to use compare-files
 - パラメータ
-    - `menu` は通常 `compare-execute`です。
+    - `menu` は通常 `compare_execute`です。
     - `compare` 、 `base_date_1` 、 `base_date_2` に入る値は `compare-execute` ツールと同じものです。
     - `host` は単独のホスト名です。複数のホストに対応する場合はホストごとにこのツールを呼び出してください。
     - `compare_target_column` は入力順序を添えた項目名です(e.g. `ファイル[1]`)。`_file_compare_execute_info.<item>.parameter.copmare_target_column` の値を使用してください。
