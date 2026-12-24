@@ -29,11 +29,12 @@ from common_libs.common.util import arrange_stacktrace_format, get_iso_datetime
 from common_libs.notification.sub_classes.oase import OASE
 from common_libs.oase.const import oaseConst
 
-# 通知ジョブ取得: 未送信(Unsent)の間の再取得回数と間隔(秒)のデフォルト値
-# 性能面と非同期処理(PF側の通知ジョブ送信)の安定性を考慮し、3回・1秒間隔とする。
+# 通知ジョブ取得: 未送信(Unsent)の間の試行回数と間隔(秒)のデフォルト値
+# LIMITは1回目の取得を含む合計試行回数(1回目+リトライ5回=6回)。
+# 性能面と非同期処理(PF側の通知ジョブ送信)の安定性を考慮し、6回・1秒間隔とする。
 # 通常のConductorの状態ポーリング(数秒間隔×複数回)より十分短いため、事前通知の処理がこれより遅くなることは考えにくい。
 # 環境変数 NOTIFICATION_JOB_GET_RETRY_LIMIT / NOTIFICATION_JOB_GET_RETRY_INTERVAL が指定されている場合はそちらを優先する
-NOTIFICATION_JOB_GET_RETRY_LIMIT = 3
+NOTIFICATION_JOB_GET_RETRY_LIMIT = 6
 NOTIFICATION_JOB_GET_RETRY_INTERVAL = 1
 
 
@@ -102,6 +103,7 @@ def get_servicenow_sys_ids(notification_ids: dict) -> dict:
     for destination_id, notification_id in notification_ids.items():
         api_url = f"http://{host_name}:{port}/internal-api/{organization_id}/platform/workspaces/{workspace_id}/notification-jobs/{notification_id}"
 
+        # retry_limitは1回目の取得を含む合計試行回数(リトライ回数ではない)
         for count in range(1, retry_limit + 1):
             try:
                 response = session.request(method='GET', url=api_url, timeout=2, headers=header_para)
