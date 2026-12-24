@@ -108,3 +108,78 @@ def test_missing_title_or_body_is_rejected(objtable, tmp_path, column):
 
     assert ok is False
     assert any("499-01817" in m for m in msg)
+
+
+def test_after_notification_destination_without_action_is_rejected(objtable):
+    """
+    事後通知の通知先が設定されているが、アクションが未設定の場合は拒否される
+
+    アクション未設定のルールは判定直後に完了扱いとなり、バックヤード処理
+    (checkExecuting)を経由しないため、事後通知が送信されることがない。
+    """
+    option = {
+        "cmd_type": "Register",
+        "entry_parameter": {"parameter": {
+            "filter_a": "f1", "filter_b": None, "filter_operator": None,
+            "rule_label_name": "rule", "action_id": None,
+            "after_notification": "1", "after_notification_destination": "dest1",
+        }, "file_path": {}},
+        "current_parameter": {"parameter": {"rule_label_name": "rule"}, "file_path": {}},
+    }
+    ok, msg, _ = external_valid_menu_before(DummyDb(), objtable, option)
+
+    assert ok is False
+    assert "499-01826" in msg
+
+
+def test_after_notification_destination_with_action_is_accepted(objtable):
+    """事後通知の通知先が設定されていて、アクションも設定されている場合は許可される"""
+    option = {
+        "cmd_type": "Register",
+        "entry_parameter": {"parameter": {
+            "filter_a": "f1", "filter_b": None, "filter_operator": None,
+            "rule_label_name": "rule", "action_id": "a1",
+            "after_notification": "1", "after_notification_destination": "dest1",
+        }, "file_path": {}},
+        "current_parameter": {"parameter": {"rule_label_name": "rule"}, "file_path": {}},
+    }
+    ok, msg, _ = external_valid_menu_before(DummyDb(), objtable, option)
+
+    assert ok is True
+
+
+def test_before_notification_destination_without_action_is_accepted(objtable):
+    """
+    事前通知の通知先が設定されていて、アクションが未設定の場合は許可される
+
+    事前通知はアクションの起動前に送信されるため、アクションの有無に関わらず送信可能
+    """
+    option = {
+        "cmd_type": "Register",
+        "entry_parameter": {"parameter": {
+            "filter_a": "f1", "filter_b": None, "filter_operator": None,
+            "rule_label_name": "rule", "action_id": None,
+            "before_notification": "1", "before_notification_destination": "dest1",
+        }, "file_path": {}},
+        "current_parameter": {"parameter": {"rule_label_name": "rule"}, "file_path": {}},
+    }
+    ok, msg, _ = external_valid_menu_before(DummyDb(), objtable, option)
+
+    assert ok is True
+
+
+def test_after_notification_destination_without_action_is_rejected_on_restore(objtable):
+    """復活(Restore)の場合も、事後通知の通知先が設定されていてアクションが未設定なら拒否される"""
+    option = {
+        "cmd_type": "Restore",
+        "entry_parameter": {"parameter": {}, "file_path": {}},
+        "current_parameter": {"parameter": {
+            "filter_a": "f1", "filter_b": None, "filter_operator": None,
+            "action_id": None,
+            "after_notification": "1", "after_notification_destination": "dest1",
+        }, "file_path": {}},
+    }
+    ok, msg, _ = external_valid_menu_before(DummyDb(), objtable, option)
+
+    assert ok is False
+    assert "499-01826" in msg
