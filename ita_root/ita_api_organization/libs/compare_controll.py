@@ -1183,6 +1183,24 @@ def _get_compare_file_result(objdbca, compare_config, diff_flg_file, file_mimety
     tmp_file_compare_info.setdefault("method", "POST")
     tmp_file_compare_info.setdefault("endpoint", endpoint)
     tmp_file_compare_info.setdefault("parameter", file_compare_parameter)
+    # ファイルの取得先（画面でのファイルのダウンロード・プレビュー用）
+    # /menu/{menu_name_rest}/{uuid}/{column_name_rest}/file/ でファイルを取得できる。ファイルが無い場合は file_name が None
+    # Where to get the files (for download / preview on the screen)
+    target_menus_rest = compare_config.get("target_menus") or {}
+    tmp_file_compare_info.setdefault("file_target", {
+        "target_data_1": {
+            "menu_name_rest": target_menus_rest.get("menu_1"),
+            "uuid": target_uuid_1,
+            "column_name_rest": col_name_menu_1,
+            "file_name": dict_menu1.get("col_val_menu"),
+        },
+        "target_data_2": {
+            "menu_name_rest": target_menus_rest.get("menu_2"),
+            "uuid": target_uuid_2,
+            "column_name_rest": col_name_menu_2,
+            "file_name": dict_menu2.get("col_val_menu"),
+        },
+    })
 
     del tmp_file_data_1
     del tmp_file_data_2

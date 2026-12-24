@@ -53,11 +53,19 @@ Conductor実行時、各Movementで共有するディレクトリパス（Ansibl
 
 ### 通知先定義の設定例
 
-**Teams例**: ヘッダー`["Content-Type: application/json"]`、メッセージ`{"text": "通知名：__NOTICE_NAME__, Conductor名称: __CONDUCTOR_NAME__, ConductorインスタンスID:__CONDUCTOR_INSTANCE_ID__, ステータスID: __STATUS_ID__, 作業URL: __JUMP_URL__"}`
+**Teams例**: TeamsのIncoming Webhookは廃止されたため、Teamsのワークフローで発行したWebhook URLを通知先URLに設定する。ワークフローのWebhookでは、MessageCard形式またはAdaptiveCard形式のメッセージが使用できる。ヘッダーは`{"Content-Type": "application/json"}`、作業確認URL(FQDN)は`http://localhost:38000`など。PROXYと抑止日時は未設定でよい。
 
-**Slack例**: 通知先にSlack Webhook URLを指定し、他はTeamsと同様の構成。
+AdaptiveCard形式のメッセージ例:
 
-**Proxy・通知抑止・その他設定を含む例**: 通知先URL、ヘッダー、メッセージに加え、PROXY URL/PORT、作業確認URL、その他（`{"CURLOPT_TIMEOUT":"10"}`のようなcURLオプション）、抑止の開始日時・終了日時を設定可能。
+```json
+{"type":"message","attachments":[{"contentType":"application/vnd.microsoft.card.adaptive","content":{"type":"AdaptiveCard","body":[{"type":"TextBlock","text":"Conductor状況通知","size":"Large","weight":"Bolder","color":"Accent"},{"type":"FactSet","facts":[{"title":"Conductor名:","value":"__CONDUCTOR_NAME__"},{"title":"ステータス:","value":"__STATUS_ID__"},{"title":"ID:","value":"__CONDUCTOR_INSTANCE_ID__"},{"title":"開始時間:","value":"__TIME_START__"},{"title":"実行ユーザー:","value":"__EXECUTION_USER__"},{"title":"作業URL:","value":"__JUMP_URL__"}]}],"$schema":"http://adaptivecards.io/schemas/adaptive-card.json","version":"1.4"}}]}
+```
+
+MessageCard形式は、`{"@type":"MessageCard","@context":"http://schema.org/extensions","themeColor":"0076D7","summary":"...","title":"...","sections":[{"activityTitle":"...","activitySubtitle":"...","facts":[{"name":"Conductor名:","value":"__CONDUCTOR_NAME__"}, ...],"markdown":true}]}`の構造で、factsに同じ予約変数を指定する。
+
+**Slack例**: 通知先にSlackのWebhook URLを指定し、ヘッダーは`{"Content-Type": "application/json"}`、メッセージは`{"text": "通知名：__NOTICE_NAME__, <br>Conductor名称: __CONDUCTOR_NAME__, <br>ConductorインスタンスID: __CONDUCTOR_INSTANCE_ID__, <br>ステータスID: __STATUS_ID__, 作業URL: __JUMP_URL__, <br> "}`。作業確認URL(FQDN)は`http://localhost:38000`など。
+
+**Proxy・通知抑止を含む例**: 通知先URL、ヘッダー、メッセージ（例: `{"text": "通知内容"}`）に加え、PROXY URL（例: `http://proxy.co.jp`）、PROXY PORT（例: `8080`）、作業確認URL(FQDN)、抑止の開始日時・終了日時（例: `2020/01/01 00:00:00`）、備考を設定可能。
 
 ### 通知ログの構造
 

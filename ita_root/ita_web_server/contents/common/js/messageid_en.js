@@ -1583,6 +1583,19 @@ export function messageid_en() {
         'FTE14463': 'Confirm icon',
         'FTE14464': function( id ){ return `This icon will be set to the menu group (ID: ${id}).\nDo you want to continue?`},
         'FTE14465': 'Set',
+        // Screen-only tool show_compare (parameter sheet comparison)
+        'FTE14466': 'The comparison result has been displayed on the screen of the user (chat area). Only the user can view this content, and it is not returned to the LLM. Whether the file difference detail button is pressed is also unknown.',
+        'FTE14467': function( count ){ return `${count} difference${( count === 1 )? '': 's'}`},
+        'FTE14468': 'No differences',
+        'FTE14469': 'Empty',
+        // Screen-only tool show_parameter_collection (parameter collection display)
+        'FTE14470': 'Host mode',
+        'FTE14471': 'Operation mode',
+        'FTE14472': 'The table of the parameter collection has been displayed on the screen of the user (chat area). Only the user can view this content, and it is not returned to the LLM.',
+        'FTE14473': 'Parameter collection by host',
+        'FTE14474': 'Parameter collection by operation',
+        'FTE14475': 'All',
+        'FTE14476': function( count ){ return `${count}`},
 
         //gemini
         'FTE14101': 'API KEY',

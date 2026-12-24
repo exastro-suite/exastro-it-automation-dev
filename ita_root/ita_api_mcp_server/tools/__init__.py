@@ -89,6 +89,10 @@ from . import ita_driver_control
 # Import ita_conductor.py so that its @tool-decorated functions get registered
 from . import ita_conductor
 
+# ita_compare.py の @tool デコレーター付き関数を登録するためにimportする
+# Import ita_compare.py so that its @tool-decorated functions get registered
+from . import ita_compare
+
 # search_documents.py の @tool デコレーター付き関数群を登録するためにimportする
 # Import search_documents.py so that its @tool-decorated functions get registered
 from . import search_documents
@@ -107,5 +111,6 @@ __all__ = [
     "ita_menu_create",
     "ita_driver_control",
     "ita_conductor",
+    "ita_compare",
     "search_documents"
 ]

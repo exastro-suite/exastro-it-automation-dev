@@ -56,28 +56,46 @@ static get tableIdPrefix() {
 static get openDialogWidth() {
     return '1920px';
 }
-// 右側を開くときに読み込むAIアシスタント一式（AIアシスタントメニューと同じもの）
-static get assets() {
+// 画面専用ツールのファイル（ツールごとに定義と動作を1ファイルにまとめている）。
+// ツールを足すときは、ここにファイルを足し、ai_assistant_chat.js の uiToolClasses にクラスを足す。
+// 共通処理のファイルは、使うツールより前に並べる。
+static get toolAssets() {
+    return [
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_choice.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_input.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_display_html.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_download_attachment_file.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_show_conductor_class.js'},
+        // 表を表示するツール（show_compare・show_parameter_collection）の共通処理
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_compare_table.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_show_compare.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_show_parameter_collection.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_open_menu.js'},
+        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_set_menu_group_icon.js'},
+    ];
+}
+// AIアシスタントの基本一式（AIアシスタントメニューとファイル編集画面で共通。ui.js の aiAssistant() も使う）
+static get coreAssets() {
     return [
         { type: 'js', url: '/_/ita/js/ai_assistant.js'},
         { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_setting.js'},
         { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_llm.js'},
         // 会話履歴・学習事項のインポート／エクスポート
         { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_transfer.js'},
-        // 画面専用ツール（ツールごとに定義と動作を1ファイルにまとめている）
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_choice.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_input.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_display_html.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_download_attachment_file.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_show_conductor_class.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_open_menu.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_set_menu_group_icon.js'},
+        // 画面専用ツール
+        ...AiAssistantEditor.toolAssets,
         // チャット部分
         { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_chat.js'},
-        // プラットフォームAPIの一覧表示用Table（会話履歴・学習事項の一覧に使う）
+        // プラットフォームAPIの一覧表示用Table（会話履歴・学習事項・メッセージ履歴の一覧に使う）
         { type: 'js', url: '/_/ita/js/table_pf.js'},
         { type: 'css', url: '/_/ita/css/conductor.css'},
         { type: 'css', url: '/_/ita/css/ai_assistant.css'},
+    ];
+}
+// 右側を開くときに読み込むAIアシスタント一式（基本一式 ＋ コードブロック反映・差分確認）
+static get assets() {
+    return [
+        ...AiAssistantEditor.coreAssets,
         // コードブロック反映・差分確認
         { type: 'js', url: '/_/ita/lib/diffjs/diff.min.js' },
         { type: 'js', url: '/_/ita/lib/diff2html/diff2html.min.js' },

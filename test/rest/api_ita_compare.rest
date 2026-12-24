@@ -1,0 +1,122 @@
+###### ITA Compare API Test File ######
+
+# Global values
+# not quote strings
+@sys-user-id = admin
+@sys-user-pw = password
+@org-user-id = test_user
+@org-user-pw = passsword
+
+@base_sys_url = http://platform-auth:{{sys-mng-port}}
+@base_org_url = http://platform-auth:{{org-mng-port}}
+@organization_id = org1
+@workspace_id = ws1
+
+# Menu names
+@compare_menu = compare_execute
+
+# Test data
+@compare_name = test-compare
+@base_date_1 = 2026/01/01 00:00:00
+@base_date_2 = 2026/01/02 00:00:00
+@host_name = test-host
+@compare_target_column = test-column
+
+###
+# Compare Execute: 比較実行を行う（ホストなし）
+# Execute a comparison operation without host
+POST {{base_org_url}}/api/{{organization_id}}/workspaces/{{workspace_id}}/ita/menu/{{compare_menu}}/compare/execute/
+Authorization: Basic {{org-user-id}} {{org-user-pw}}
+content-type: application/json
+
+{
+  "compare": "{{compare_name}}",
+  "base_date_1": "{{base_date_1}}",
+  "base_date_2": "{{base_date_2}}"
+}
+
+###
+# Compare Execute: 比較実行を行う（ホストあり）
+# Execute a comparison operation with hosts
+POST {{base_org_url}}/api/{{organization_id}}/workspaces/{{workspace_id}}/ita/menu/{{compare_menu}}/compare/execute/
+Authorization: Basic {{org-user-id}} {{org-user-pw}}
+content-type: application/json
+
+{
+  "compare": "{{compare_name}}",
+  "base_date_1": "{{base_date_1}}",
+  "base_date_2": "{{base_date_2}}",
+  "host": ["testSV01", "testSV02"]
+}
+
+###
+# Compare Execute: 比較実行を行う（1つのホスト）
+# Execute a comparison operation with single host
+POST {{base_org_url}}/api/{{organization_id}}/workspaces/{{workspace_id}}/ita/menu/{{compare_menu}}/compare/execute/
+Authorization: Basic {{org-user-id}} {{org-user-pw}}
+content-type: application/json
+
+{
+  "compare": "{{compare_name}}",
+  "base_date_1": "{{base_date_1}}",
+  "base_date_2": "{{base_date_2}}",
+  "host": ["{{host_name}}"]
+}
+
+###
+# Compare Files: ファイル比較実行を行う（オプションなし）
+# Execute a file comparison operation without optional parameters
+POST {{base_org_url}}/api/{{organization_id}}/workspaces/{{workspace_id}}/ita/menu/{{compare_menu}}/compare/execute/file/
+Authorization: Basic {{org-user-id}} {{org-user-pw}}
+content-type: application/json
+
+{
+  "compare": "{{compare_name}}",
+  "base_date_1": "{{base_date_1}}",
+  "base_date_2": "{{base_date_2}}"
+}
+
+###
+# Compare Files: ファイル比較実行を行う（ホストあり）
+# Execute a file comparison operation with host
+POST {{base_org_url}}/api/{{organization_id}}/workspaces/{{workspace_id}}/ita/menu/{{compare_menu}}/compare/execute/file/
+Authorization: Basic {{org-user-id}} {{org-user-pw}}
+content-type: application/json
+
+{
+  "compare": "{{compare_name}}",
+  "base_date_1": "{{base_date_1}}",
+  "base_date_2": "{{base_date_2}}",
+  "host": "{{host_name}}"
+}
+
+###
+# Compare Files: ファイル比較実行を行う（比較対象カラムあり）
+# Execute a file comparison operation with comparison target column
+POST {{base_org_url}}/api/{{organization_id}}/workspaces/{{workspace_id}}/ita/menu/{{compare_menu}}/compare/execute/file/
+Authorization: Basic {{org-user-id}} {{org-user-pw}}
+content-type: application/json
+
+{
+  "compare": "{{compare_name}}",
+  "base_date_1": "{{base_date_1}}",
+  "base_date_2": "{{base_date_2}}",
+  "copmare_target_column": "{{compare_target_column}}"
+}
+
+###
+# Compare Files: ファイル比較実行を行う（全オプションあり）
+# Execute a file comparison operation with all optional parameters
+POST {{base_org_url}}/api/{{organization_id}}/workspaces/{{workspace_id}}/ita/menu/{{compare_menu}}/compare/execute/file/
+Authorization: Basic {{org-user-id}} {{org-user-pw}}
+content-type: application/json
+
+{
+  "compare": "{{compare_name}}",
+  "base_date_1": "{{base_date_1}}",
+  "base_date_2": "{{base_date_2}}",
+  "host": "{{host_name}}",
+  "copmare_target_column": "{{compare_target_column}}"
+}
+
+###

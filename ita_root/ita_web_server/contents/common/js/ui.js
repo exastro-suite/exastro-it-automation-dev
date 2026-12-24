@@ -2173,27 +2173,8 @@ aiAssistantDrawer( info = this.info ) {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 aiAssistant() {
     const mn = this;
-    const assets = [
-        { type: 'js', url: '/_/ita/js/ai_assistant.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_setting.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_llm.js'},
-        // 会話履歴・学習事項のインポート／エクスポート
-        { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_transfer.js'},
-        // 画面専用ツール（ツールごとに定義と動作を1ファイルにまとめている）
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_choice.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_ask_user_input.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_display_html.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_download_attachment_file.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_show_conductor_class.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_open_menu.js'},
-        { type: 'js', url: '/_/ita/js/ai_assistant/tools/ai_assistant_tool_set_menu_group_icon.js'},
-        // チャット部分
-        { type: 'js', url: '/_/ita/js/ai_assistant/ai_assistant_chat.js'},
-        // プラットフォームAPIの一覧表示用Table（メッセージ履歴の表示に使う）
-        { type: 'js', url: '/_/ita/js/table_pf.js'},
-        { type: 'css', url: '/_/ita/css/conductor.css'},
-        { type: 'css', url: '/_/ita/css/ai_assistant.css'},
-    ];
+    // AIアシスタントの基本一式（ファイル編集画面と共通。ai_assistant_editor.js で定義）
+    const assets = AiAssistantEditor.coreAssets;
     const tabs = [
         { name: 'ai_assistant_container', title: getMessage.FTE14022, type: 'blank'},
         { name: 'ai_assistant_conversations', title: getMessage.FTE14023, type: 'blank'},

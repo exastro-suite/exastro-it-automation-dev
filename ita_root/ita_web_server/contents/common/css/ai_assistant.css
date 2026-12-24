@@ -2842,3 +2842,496 @@ will-change: auto!important;
     flex-direction: column;
     overflow: hidden;
 }
+/* ============================== *\
+   画面専用 表表示（show_compare・show_parameter_collection 共通）
+   元の比較画面（compare.css）の見た目に合わせる。compare.css は読み込まれない画面でも
+   崩れないよう、必要な分をここに持つ。
+   ・show_compare（比較実行結果）：ホストごとに表を縦に並べる。差分の見出し・バッジ・印・ファイル差分ボタンを使う。
+   ・show_parameter_collection（パラメータ集）：項目名の列を共有してグループを横に並べる（隙間・固定列・グループ見出し）。
+\* ============================== */
+.aiAssistantChatCompareInner {
+    /* 幅は表（内容物）に合わせる。チャット欄の幅を超える分は、表の領域で横スクロールする */
+    flex: 0 1 auto;
+    width: max-content;
+    max-width: 100%;
+    min-width: 0;
+    padding: 12px 16px;
+}
+.aiAssistantChatCompareHeader {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--accentColor50);
+}
+.aiAssistantChatCompareTitle {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+    color: var(--black80);
+    word-break: break-word;
+}
+.aiAssistantChatCompareBadge {
+    flex: 0 0 auto;
+    padding: 2px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: #fff;
+    background-color: #56B20C;
+}
+/*
+.aiAssistantChatCompareBadgeDiff {
+    background-color: #CC1100;
+}
+*/
+/* ホスト切り替えのタブ（見出しと表の間）。横に並べ、溢れたら折り返す。見た目は元の比較画面のホスト選択に合わせる */
+.aiAssistantChatCompareTabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.aiAssistantChatCompareTab {
+    flex: 0 1 auto;
+    max-width: 100%;
+    margin: 0;
+    padding: 4px;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    color: var(--black80);
+    background-color: #FFF;
+    background-image: linear-gradient( rgba( 0,0,0,0 ), rgba( 0,0,0,.05 ) );
+    border: 1px solid rgba( 0,0,0,.2 );
+}
+.aiAssistantChatCompareTabName {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 48px;
+    padding: 4px 4px 4px 8px;
+    border-left: 4px solid var(--mainColor60);
+    font-size: 14px;
+    word-break: break-all;
+}
+.aiAssistantChatCompareTabMark {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    line-height: 1;
+    font-size: 12px;
+    color: #CCC;
+}
+.aiAssistantChatCompareTabMark[data-flag="true"] {
+    padding: 4px 6px;
+    background-color: #FFF;
+    border: 1px solid #60C60D;
+    border-radius: 4px;
+    color: #60C60D;
+}
+.aiAssistantChatCompareTabCount {
+    font-weight: 600;
+}
+.aiAssistantChatCompareTabLabel {
+    min-width: 0;
+}
+.aiAssistantChatCompareTab:hover {
+    background-image: none;
+}
+.aiAssistantChatCompareTab.aiAssistantChatCompareTabActive {
+    cursor: default;
+    background-image: none;
+    border-color: var(--accentColor100);
+}
+.aiAssistantChatCompareTab.aiAssistantChatCompareTabActive .aiAssistantChatCompareTabName {
+    border-left-color: var(--accentColor100);
+    font-weight: 600;
+}
+.aiAssistantChatCompareTab:focus-visible {
+    outline: 2px solid var(--accentColor100);
+    outline-offset: 1px;
+}
+/* タブで選ばれていないホストの列は隠す（th/td に display の指定があっても確実に隠す） */
+.aiAssistantChatCompareInner .comparaResultBlock [data-host][hidden] {
+    display: none !important;
+}
+/* 印刷（PDF）には出さない */
+.aiAssistantChatParamSetPrintArea .aiAssistantChatCompareTabs {
+    display: none;
+}
+/* ホストごとのブロック（クラス名は compare.css の comparaResultBlock と同じ）。ブロック間に隙間を空ける */
+.aiAssistantChatCompareInner .comparaResultBlock {
+    display: flex;
+    flex-direction: column;
+    max-width: 100%;
+    /* 固定した項目名の列（sticky の z-index）が、チャット欄の外（入力欄など）より前面に出ないよう、
+       ブロックの中だけで重なりを完結させる */
+    isolation: isolate;
+}
+/* 表の外枠（commonBody）は、表の大きさに合わせて線と背景をなくす（表自身の罫線と二重にならないようにする）。
+   枠で隠れていた表の左端の線は、項目名のセルに持たせる。 */
+.aiAssistantChatCompareInner .comparaResultBlock .commonBody {
+    overflow: auto;
+    min-height: 0;
+    width: fit-content;
+    max-width: 100%;
+    margin-bottom: 0;
+    background: none;
+    border: 0;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .table {
+    width: max-content;
+    /* border-collapse のままだと、行の境目の罫線は表の罫線レイヤーで描かれ、横スクロールで固定セルの下に潜った
+       隙間の列などが、罫線の位置（見出しの下・行の境目）に点として見えてしまう。罫線を各セルの内側に持たせて、
+       固定セルが罫線ごと隠せるようにする。 */
+    border-collapse: separate;
+    border-spacing: 0;
+}
+/* チャット共通の表スタイル（.aiAssistantChatAssistantMessage th/td）を打ち消し、共通テーブル（common.css）の見た目に戻す */
+.aiAssistantChatCompareInner .comparaResultBlock .th,
+.aiAssistantChatCompareInner .comparaResultBlock .td {
+    padding: 0;
+    border: 0;
+    border-right: 1px solid var(--mainColor40);
+    border-bottom: 1px solid var(--mainColor20);
+    text-align: left;
+    vertical-align: middle;
+    font-weight: normal;
+    white-space: normal;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .tHeadTh {
+    color: var(--white100);
+    background-color: var(--mainColor70);
+    background-image: linear-gradient(rgba(255,255,255,.075), rgba(255,255,255,0));
+    border-color: var(--mainColor100);
+    box-shadow: 0 1px 1px rgba(255,255,255,.2) inset;
+    text-shadow: 1px 1px 1px rgb(0,0,0,.2);
+}
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTh,
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTd {
+    color: var(--black80);
+    background-image: none;
+    box-shadow: none;
+    text-shadow: none;
+    border-bottom-width: 2px;
+    border-right-style: dashed;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTd:last-child,
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTd.aiAssistantChatCompareHostLast {
+    border-right-style: solid;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTh {
+    background-color: var(--mainColor10);
+}
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTd {
+    background-color: #FFF;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTh.differenceTr,
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTd.differenceTr {
+    background-color: #F2F2F2;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .differenceTr .ci {
+    opacity: .6;
+}
+/* 項目名の列は横スクロールしても左端に固定する */
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemHead,
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemName {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemHead {
+    z-index: 3;
+    border-left: 1px solid var(--mainColor100);
+}
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemName {
+    border-left: 1px solid var(--mainColor40);
+}
+/* 項目名の右側の隙間と罫線。項目名のセルが固定されても、スクロール中に線が消えないよう
+   セル自身の疑似要素で描く（隙間の列と同じ見た目・同じ幅：4px＋左右の罫線1px）。 */
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemName,
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemHead {
+    border-right: 0;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemName::after,
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemHead::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: -6px;
+    bottom: -2px;
+    box-sizing: content-box;
+    width: 4px;
+    border-left: 1px solid var(--mainColor40);
+    border-right: 1px solid var(--mainColor40);
+    background-color: var(--mainColor20);
+}
+/* ホストごとの隙間（4px）。背景色で境目を分かりやすくし、左右は実線で区切る */
+/* 左右の線は罫線（border）ではなく背景で描く。表は border-collapse のため、隙間の列の左右の罫線が
+   見出しの下罫線の位置まで突き抜け、横スクロールで固定セルの下に潜ったときに点として見えてしまう。 */
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareGap {
+    box-sizing: border-box;
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
+    padding: 0;
+    border: 0;
+    background-color: var(--mainColor20);
+    background-image: linear-gradient( 90deg, var(--mainColor40) 1px, transparent 1px, transparent 5px, var(--mainColor40) 5px );
+    box-shadow: none;
+}
+/* 隙間の左側のセルは、右罫線が隙間の左罫線と二重にならないよう消す */
+.aiAssistantChatCompareInner .comparaResultBlock :is(th, td):has(+ .aiAssistantChatCompareGap:not([hidden])) {
+    border-right: 0;
+}
+/* ホスト名（差分／シート名の上） */
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareHostHead {
+    text-align: left;
+}
+.aiAssistantChatCompareInner .compareItemDiffMark {
+    text-align: center;
+}
+/* 差分の印と、ファイル差分詳細ボタン（アイコンのみ）を横に並べる */
+.aiAssistantChatCompareInner .aiAssistantChatCompareDiffCell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+.aiAssistantChatCompareInner .tBodyTd[data-flag="true"] .compareItemDiffMark {
+    color: #60C60D;
+}
+.aiAssistantChatCompareInner .tBodyTd[data-flag="false"] .compareItemDiffMark {
+    color: #CCC;
+}
+/* オペレーション名（シート名の下に小さく表示） */
+.aiAssistantChatCompareOperation {
+    font-size: 11px;
+    font-weight: normal;
+    opacity: .8;
+}
+/* 1行目の上罫線（common.css）は、見出しの下罫線と重なる。固定セルの端から漏れて見えるため消す */
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTr:first-child > .tBodyTh,
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTr:first-child > .tBodyTd {
+    border-top: 0;
+}
+/* 見出し行のグループ間の隙間セルは、最初の隙間（項目名の列の疑似要素）と同じく横線を付けず、縦に1本つながって見えるようにする */
+.aiAssistantChatCompareInner .comparaResultBlock .thead .aiAssistantChatCompareGap {
+    border-bottom: 0;
+}
+/* 見出しの項目名セルの隙間（疑似要素）の下端も、見出しの下罫線（1px）に合わせる */
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemHead::after {
+    bottom: -1px;
+}
+/* 長い値は幅の上限（480px）で折り返し、5行を超えたら省略する。省略されたセルはクリックで展開できる */
+.aiAssistantChatCompareInner .comparaResultBlock .tBodyTd .ci {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    overflow: hidden;
+    max-width: 480px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareClamped {
+    cursor: pointer;
+}
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareClamped.aiAssistantChatCompareExpanded {
+    display: block;
+    -webkit-line-clamp: unset;
+}
+/* ホスト名の見出しは、テーブルのグループ見出し（common.css の .tHeadGroup）と同じ見た目にする */
+.aiAssistantChatCompareInner .comparaResultBlock .tHeadGroup.aiAssistantChatCompareHostHead {
+    background-color: var(--mainColor80);
+}
+.aiAssistantChatCompareInner .comparaResultBlock .tHeadGroup .ci {
+    left: var(--aiAssistantChatCompareStickyLeft, 0);
+}
+/* 見出しの「項目」「差分」は中央揃え */
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareItemHead,
+.aiAssistantChatCompareInner .comparaResultBlock .aiAssistantChatCompareCenterHead {
+    text-align: center;
+}
+/* null・空文字のバッジ（文字列の "null" や空欄と区別するため、文字ではなく枠付きの小さな表示にする） */
+.aiAssistantChatCompareInner .aiAssistantChatCompareBadgeValue {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1px solid var(--black30);
+    border-radius: 4px;
+    background-color: rgba(0,0,0,.04);
+    color: var(--black60);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0;
+    vertical-align: 1px;
+}
+.aiAssistantChatCompareInner .aiAssistantChatCompareNull {
+    font-style: normal;
+}
+.aiAssistantChatCompareInner .aiAssistantChatCompareEmpty {
+    border-style: dashed;
+}
+/* ============================== *\
+   画面専用 パラメータ集表示（show_parameter_collection）
+   表のスタイルは上の共通部分（aiAssistantChatCompareInner 配下）と共通。ここには差分だけを持つ。
+\* ============================== */
+/* シート（表）ごとのブロック。表の間に隙間を空ける */
+.aiAssistantChatCompareInner .comparaResultBlock.aiAssistantChatParamSetBlock + .aiAssistantChatParamSetBlock {
+    margin-top: 16px;
+}
+/* シート名の見出し。元のパラメータ集画面（parameter_collection.css の .parameterBlockHeader / .parameterBlockName）と同じ見た目：
+   左に表を模したアイコン（CSSで描画）、太字16px、下に薄い罫線 */
+.aiAssistantChatParamSetSheetHeader {
+    display: flex;
+    min-height: 44px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid rgba(8, 8, 8, 0.1);
+}
+.aiAssistantChatParamSetSheetName {
+    display: flex;
+    align-items: center;
+    position: relative;
+    z-index: 0;
+    min-width: 0;
+    padding: 7px 16px 8px 44px;
+    box-sizing: border-box;
+    line-height: 1.2;
+    letter-spacing: .75px;
+    word-break: break-all;
+    font-size: 16px;
+    font-weight: bold;
+    color: var(--black80);
+}
+.aiAssistantChatParamSetSheetName::before,
+.aiAssistantChatParamSetSheetName::after {
+    content: '';
+    display: block;
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 18px;
+}
+.aiAssistantChatParamSetSheetName::before {
+    z-index: 0;
+    background-color: var(--mainColor10);
+    border: 2px solid var(--mainColor40);
+}
+.aiAssistantChatParamSetSheetName::after {
+    z-index: 1;
+    background-image: linear-gradient( transparent 5px, var(--mainColor40) 5px, var(--mainColor40) 6px, transparent 6px ),
+        linear-gradient( 90deg, transparent 6px, var(--mainColor40) 6px, var(--mainColor40) 7px, transparent 7px );
+}
+/* 表示モードのバッジ（差分の色分けは使わないので、通常は落ち着いた色にする） */
+.aiAssistantChatCompareBadge.aiAssistantChatParamSetBadge {
+    background-color: var(--mainColor70);
+}
+/* 値なし（「-」）は薄く表示する */
+.aiAssistantChatCompareInner .aiAssistantChatParamSetNone {
+    color: var(--black60);
+    opacity: .6;
+}
+/* オペレーションの日時（名前の下に点線を挟んで2段表示。元のパラメータ集画面の .parameterThOperationDate と同じ） */
+.aiAssistantChatCompareInner .aiAssistantChatParamSetDate {
+    margin-top: 2px;
+    padding-top: 4px;
+    border-top: 1px dotted rgba(255,255,255,.4);
+    font-size: 90%;
+    font-weight: normal;
+    opacity: .9;
+    white-space: nowrap;
+}
+.darkmode .aiAssistantChatParamSetSheetName {
+    color: #CCC;
+}
+.darkmode .aiAssistantChatParamSetSheetName::before {
+    background-color: #33373C;
+}
+
+/* パラメータ集：見出しのボタン（PDFダウンロード／Excelダウンロード）。display_html のPDFボタンと同じ itaButton */
+.aiAssistantChatParamSetMenuButton {
+    flex: 0 0 auto;
+}
+.aiAssistantChatParamSetMenuLabel {
+    margin-left: 4px;
+}
+/* パラメータ集：プリント（複製した吹き出しだけを印刷する） */
+.aiAssistantChatParamSetPrintArea {
+    display: none;
+}
+body.aiAssistantChatParamSetPrinting > *:not(.aiAssistantChatParamSetPrintArea) {
+    display: none !important;
+}
+html.aiAssistantChatParamSetPrinting,
+body.aiAssistantChatParamSetPrinting,
+body.aiAssistantChatParamSetPrinting .aiAssistantChatParamSetPrintArea {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+}
+/* 印刷する吹き出しは、ページの左上から（上下左右の中央寄せや、後続の余白によって余分なページができないよう、
+   流れから外して左上に置く）。 */
+body.aiAssistantChatParamSetPrinting .aiAssistantChatParamSetPrintArea {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    box-sizing: content-box;
+    break-inside: avoid;
+}
+.aiAssistantChatParamSetPrintArea .aiAssistantChatParamSetMenuButton {
+    display: none;
+}
+.aiAssistantChatParamSetPrintArea .commonScroll,
+.aiAssistantChatParamSetPrintArea .aiAssistantChatCompareInner {
+    overflow: visible !important;
+    max-width: none !important;
+}
+/* プリント時はチャットの枠（アイコン・左のオレンジ線・影・背景）を外し、表だけを出す */
+.aiAssistantChatParamSetPrintArea .aiAssistantChatAssistantMessage {
+    display: block;
+    margin: 0 !important;
+}
+.aiAssistantChatParamSetPrintArea .aiAssistantChatAssistantMessageIcon {
+    display: none !important;
+}
+.aiAssistantChatParamSetPrintArea .aiAssistantChatAssistantMessageInner {
+    width: auto;
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+.aiAssistantChatParamSetPrintArea .aiAssistantChatAssistantMessageInner::before {
+    display: none;
+}
+
+/* ファイル差分ダイアログ（show_compare のファイル差分詳細）。
+   元の比較画面の compare.css の指定と同じ。チャット画面では compare.css を読み込まないため、ここに持つ。 */
+.diffModal .dialogBody {
+    overflow: hidden;
+}
+.diffModal .d2h-wrapper {
+    height: 100%;
+}
+.diffModal .d2h-file-wrapper {
+    overflow: auto;
+    height: 100%;
+    margin-bottom: 0 !important;
+}
+.diffModal .d2h-code-wrapper {
+    position: relative;
+}
+/* ファイル名の欄にスクロールバーが出ないようにする */
+.diffModal .d2h-file-name {
+    padding: 1px !important;
+    overflow: hidden;
+}

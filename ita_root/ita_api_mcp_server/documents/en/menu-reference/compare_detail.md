@@ -1,0 +1,23 @@
+# compare_detail reference
+- How to specify each item
+    - `compare` is the comparison configuration name, and only those with `detail_flg=True` can be selected.
+    - `compare_col_title` is the item name that appears in the comparison result. Register after confirming with the user.
+    - `target_column_1` and `target_column_2` are IDColumns, and specify the display value in the format "menu name:item name".
+    - `display_order` is an integer from 0 to 2147483647.
+- Mapping items
+    - Items with the same name are automatically mapped, and for items with different names, AI proposes and confirms with the user.
+    - Mapping priority: same name first, then similar name, then order and type match.
+    - For items with ambiguous correspondence, confirm one by one.
+    - Items to exclude: uuid, remarks, deprecated, last update, operation columns, etc.
+    - `target_column_*` pulldown cannot be obtained until after the comparison configuration is registered.
+- In case of bundle format (vertical menu)
+    - Input values with the same substitution order are compared. Item names are in the format `item_name[input_order]`.
+- Guideline for the number of items
+    - If there are many items, register them in batches of 10 using `maintenance-all`.
+- File upload items (FileUploadColumn)
+    - File upload items can be linked to each other in the same way as other items.
+    - The `compare_col_title` of file items serves as the basis for item names in result data (for bundle-enabled parameter sheets: `<title>[<input order>]`) and the basis for the name targeted by `compare-files`.
+    - After registration, the results of `compare-execute` will include `_file_compare_execute_*` for this item.
+- When adding comparison detail configuration to an existing comparison configuration
+    - Register only the records to be added. Do not update or discard existing records.
+    - Use `menu-filter` to check the next value of `display_order`. (maximum existing value + 1)
