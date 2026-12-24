@@ -53,11 +53,19 @@ Example of the work confirmation URL output (when the work confirmation URL (FQD
 
 ### Notification Destination Definition Examples
 
-**Teams example**: Header `["Content-Type: application/json"]`, message `{"text": "Notification: __NOTICE_NAME__, Conductor name: __CONDUCTOR_NAME__, Conductor instance ID: __CONDUCTOR_INSTANCE_ID__, Status ID: __STATUS_ID__, Work URL: __JUMP_URL__"}`
+**Teams example**: The Teams Incoming Webhook has been discontinued, so set the Webhook URL issued by a Teams workflow as the destination URL. The workflow Webhook accepts messages in MessageCard or AdaptiveCard format. Header: `{"Content-Type": "application/json"}`; work confirmation URL (FQDN): e.g. `http://localhost:38000`. PROXY and suppression date-times can be left unset.
 
-**Slack example**: Specify the Slack Webhook URL as the destination; otherwise configured the same way as Teams.
+AdaptiveCard message example:
 
-**Example including proxy, notification suppression, and other settings**: In addition to destination URL, header, and message, you can configure PROXY URL/PORT, work confirmation URL, other options (a cURL option such as `{"CURLOPT_TIMEOUT":"10"}`), and the suppression start/end date-time.
+```json
+{"type":"message","attachments":[{"contentType":"application/vnd.microsoft.card.adaptive","content":{"type":"AdaptiveCard","body":[{"type":"TextBlock","text":"Conductor status notification","size":"Large","weight":"Bolder","color":"Accent"},{"type":"FactSet","facts":[{"title":"Conductor name:","value":"__CONDUCTOR_NAME__"},{"title":"Status:","value":"__STATUS_ID__"},{"title":"ID:","value":"__CONDUCTOR_INSTANCE_ID__"},{"title":"Start time:","value":"__TIME_START__"},{"title":"Execution user:","value":"__EXECUTION_USER__"},{"title":"Work URL:","value":"__JUMP_URL__"}]}],"$schema":"http://adaptivecards.io/schemas/adaptive-card.json","version":"1.4"}}]}
+```
+
+The MessageCard format has the structure `{"@type":"MessageCard","@context":"http://schema.org/extensions","themeColor":"0076D7","summary":"...","title":"...","sections":[{"activityTitle":"...","activitySubtitle":"...","facts":[{"name":"Conductor name:","value":"__CONDUCTOR_NAME__"}, ...],"markdown":true}]}`, with the same reserved variables specified in facts.
+
+**Slack example**: Specify the Slack Webhook URL as the destination; header `{"Content-Type": "application/json"}`; message `{"text": "Notification: __NOTICE_NAME__, <br>Conductor name: __CONDUCTOR_NAME__, <br>Conductor instance ID: __CONDUCTOR_INSTANCE_ID__, <br>Status ID: __STATUS_ID__, Work URL: __JUMP_URL__, <br> "}`. Work confirmation URL (FQDN): e.g. `http://localhost:38000`.
+
+**Example including proxy and notification suppression**: In addition to destination URL, header, and message (e.g. `{"text": "Notification content"}`), you can configure PROXY URL (e.g. `http://proxy.co.jp`), PROXY PORT (e.g. `8080`), work confirmation URL (FQDN), the suppression start/end date-time (e.g. `2020/01/01 00:00:00`), and remarks.
 
 ### Notification Log Structure
 
