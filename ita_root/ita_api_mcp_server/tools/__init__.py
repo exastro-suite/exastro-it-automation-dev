@@ -89,6 +89,10 @@ from . import ita_driver_control
 # Import ita_conductor.py so that its @tool-decorated functions get registered
 from . import ita_conductor
 
+# ita_terraform_cloud_ep.py の @tool デコレーター付き関数を登録するためにimportする
+# Import ita_terraform_cloud_ep.py so that its @tool-decorated function gets registered
+from . import ita_terraform_cloud_ep
+
 # search_documents.py の @tool デコレーター付き関数群を登録するためにimportする
 # Import search_documents.py so that its @tool-decorated functions get registered
 from . import search_documents
@@ -107,5 +111,6 @@ __all__ = [
     "ita_menu_create",
     "ita_driver_control",
     "ita_conductor",
+    "ita_terraform_cloud_ep",
     "search_documents"
 ]
