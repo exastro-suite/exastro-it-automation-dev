@@ -2657,8 +2657,8 @@ will-change: auto!important;
     transform: rotate(-90deg);
     transition: transform .2s;
 }
-.aiSettingModelGroupOpen .aiSettingModelGroupIcon,
-.aiSettingModelGroupFilterOpen .aiSettingModelGroupIcon {
+.aiSettingModelGroupOpen > .aiSettingModelGroupHeader .aiSettingModelGroupIcon,
+.aiSettingModelGroupFilterOpen > .aiSettingModelGroupHeader .aiSettingModelGroupIcon {
     transform: rotate(0deg);
 }
 .aiSettingModelGroupName {
@@ -2670,6 +2670,13 @@ will-change: auto!important;
     flex: 0 0 auto;
     font-size: 11px;
     color: var(--black60);
+}
+/* プロバイダーの見出しは、その下のグループ・モデルと区別できるように強調する */
+.aiSettingModelProvider > .aiSettingModelGroupHeader {
+    background-color: var(--mainColor10);
+}
+.aiSettingModelProvider > .aiSettingModelGroupHeader .aiSettingModelGroupName {
+    font-weight: bold;
 }
 /* グループ内のモデル（閉じている場合は表示しない） */
 .aiSettingModelGroupList {
