@@ -22,6 +22,43 @@
 class AiAssistantSetting {
 /*
 ##################################################
+   モデルIDに含まれるプロバイダー名（キー）と、モデル選択に表示する名前
+   キーはAPI側のKNOWN_MODEL_PROVIDERSと同じ。表示名はBedrockのproviderNameに合わせる
+   ここに無いプロバイダーは、キーの先頭を大文字にした名前で表示する
+##################################################
+*/
+get modelProviderNames() {
+    // 呼び出しのたびに作り直さないよう、最初の1回だけ作って使い回す
+    return this._modelProviderNames ??= {
+        'ai21': 'AI21 Labs',
+        'amazon': 'Amazon',
+        'anthropic': 'Anthropic',
+        'cohere': 'Cohere',
+        'deepseek': 'DeepSeek',
+        'google': 'Google',
+        'meta': 'Meta',
+        'minimax': 'MiniMax',
+        'mistral': 'Mistral AI',
+        'moonshot': 'Moonshot AI',
+        'moonshotai': 'Moonshot AI',
+        'nvidia': 'NVIDIA',
+        'openai': 'OpenAI',
+        'qwen': 'Qwen',
+        'twelvelabs': 'TwelveLabs',
+        'writer': 'Writer',
+        'xai': 'xAI',
+        'zai': 'Z.AI',
+    };
+}
+get modelProviders() {
+    return this._modelProviders ??= Object.keys( this.modelProviderNames );
+}
+// モデル選択で、先頭に並べるプロバイダー（modelProviderNamesの表示名。この順に並べ、残りは名称の昇順）
+get modelProviderFirst() {
+    return ['Anthropic', 'OpenAI'];
+}
+/*
+##################################################
    REST API URL
 ##################################################
 */
@@ -1519,33 +1556,46 @@ createModelBodyHtml( aiServiceId, modelList ) {
 
     // モデルIDには記号が含まれるため、idにはそのまま使わず連番を使う
     let itemIndex = 0;
+    let groupIndex = 0;
 
-    const groupHtml = this.groupModelList( modelList ).map(( group, groupIndex ) => {
-        const itemHtml = group.models.map(( model ) => {
-            const attrs = {};
-            if ( pickupModelIds.includes( model.id ) ) attrs.checked = 'checked';
-            const inputHtml = fn.html.checkboxText('aiSettingPickupCheck', model.id, 'pickup_model_ids', `aiSettingPickup_${itemIndex++}`, attrs, fn.escape( model.name ) );
-            // 絞り込みは表示名とモデルIDの両方を対象にするため、小文字にした検索用の文字列を持たせておく
-            return `
-            <li class="aiSettingModelSelectItem" data-search="${fn.escape(`${model.name} ${model.id}`.toLowerCase() )}" title="${fn.escape( model.id )}">
-                ${inputHtml}
-            </li>`;
-        });
-
-        // モデルが多いため既定では閉じておき、選択済みのモデルを含むグループだけ開いた状態にする
-        const openClass = ( group.models.some(( model ) => pickupModelIds.includes( model.id ) ) )? ' aiSettingModelGroupOpen': '';
+    // モデル1件
+    const createItemHtml = ( model ) => {
+        const attrs = {};
+        if ( pickupModelIds.includes( model.id ) ) attrs.checked = 'checked';
+        const inputHtml = fn.html.checkboxText('aiSettingPickupCheck', model.id, 'pickup_model_ids', `aiSettingPickup_${itemIndex++}`, attrs, fn.escape( model.name ) );
+        // 絞り込みは表示名とモデルIDの両方を対象にするため、小文字にした検索用の文字列を持たせておく
         return `
-        <li class="aiSettingModelGroup${openClass}">
+        <li class="aiSettingModelSelectItem" data-search="${fn.escape(`${model.name} ${model.id}`.toLowerCase() )}" title="${fn.escape( model.id )}">
+            ${inputHtml}
+        </li>`;
+    };
+
+    // 開閉できる見出し付きのまとまり（プロバイダーとグループで共通）
+    // モデルが多いため既定では閉じておき、選択済みのモデルを含むものだけ開いた状態にする
+    const createGroupHtml = ( key, name, models, className, listHtml ) => {
+        const openClass = ( models.some(( model ) => pickupModelIds.includes( model.id ) ) )? ' aiSettingModelGroupOpen': '';
+        return `
+        <li class="aiSettingModelGroup ${className}${openClass}">
             <div class="aiSettingModelGroupHeader">
-                ${fn.html.check('aiSettingPickupGroupCheck', group.key, 'pickup_model_group', `aiSettingPickupGroup_${groupIndex}`)}
+                ${fn.html.check('aiSettingPickupGroupCheck', key, 'pickup_model_group', `aiSettingPickupGroup_${groupIndex++}`)}
                 <button class="aiSettingModelGroupToggle" type="button">
                     ${fn.html.icon('arrow02_bottom', 'aiSettingModelGroupIcon')}
-                    <span class="aiSettingModelGroupName">${fn.escape( group.name )}</span>
+                    <span class="aiSettingModelGroupName">${fn.escape( name )}</span>
                     <span class="aiSettingModelGroupCount"></span>
                 </button>
             </div>
-            <ul class="aiSettingModelGroupList">${itemHtml.join('')}</ul>
+            <ul class="aiSettingModelGroupList">${listHtml}</ul>
         </li>`;
+    };
+
+    // プロバイダー ＞ グループ ＞ モデル（モデルが1つだけのグループは、グループを省いてプロバイダーの直下に置く）
+    const groupHtml = this.groupModelList( modelList ).map(( provider ) => {
+        const childHtml = provider.children.map(( child ) => {
+            if ( child.model ) return createItemHtml( child.model );
+            const itemHtml = child.models.map(( model ) => createItemHtml( model ) ).join('');
+            return createGroupHtml( child.key, child.name, child.models, 'aiSettingModelFamily', itemHtml );
+        }).join('');
+        return createGroupHtml( provider.key, provider.name, provider.models, 'aiSettingModelProvider', childHtml );
     });
 
     return `
@@ -1597,50 +1647,89 @@ createDefaultModelListHtml( aiServiceId, pickupModelIds, modelId ) {
     モデルのグループ化
 ##################################################
 */
-// 同じ系統のモデル（リージョン違い・バージョン違い）をまとめる
+// モデルを、プロバイダー ＞ 同じ系統のグループ（リージョン違い・バージョン違い）の順にまとめる
+//   戻り値: [{ key, name, models: プロバイダーの全モデル, children: [{ model } または { key, name, models }] }]
+//   系統のグループにモデルが1つだけの場合と、系統がわからない場合は、グループを作らずモデルを直接並べる
 groupModelList( modelList ) {
-    const groups = [];
+    const collator = new Intl.Collator('ja', { numeric: true });
+    const capitalize = ( word ) => word.charAt(0).toUpperCase() + word.slice(1);
+
+    // プロバイダーごと（同じ表示名のプロバイダーは1つにまとめる）に、系統ごとのグループへ分ける
+    const providers = [];
     for ( const model of modelList ) {
         const { provider, family } = this.getModelFamily( model.id );
-        const key = ( family.length )? `${provider}.${family.join('-')}`: '';
+        const providerName = ( provider )? ( this.modelProviderNames[ provider ] ?? capitalize( provider ) ): '';
 
-        let group = groups.find(( item ) => item.key === key );
-        if ( !group ) {
-            group = { key: key, provider: provider, family: family, models: []};
-            groups.push( group );
+        let providerItem = providers.find(( item ) => item.key === providerName );
+        if ( !providerItem ) {
+            providerItem = { key: providerName, name: providerName || getMessage.FTE14215, models: [], families: [] };
+            providers.push( providerItem );
         }
-        group.models.push( model );
+        providerItem.models.push( model );
+
+        const familyKey = family.join('-');
+        let familyItem = providerItem.families.find(( item ) => item.familyKey === familyKey );
+        if ( !familyItem ) {
+            familyItem = {
+                key: `${providerName}.${familyKey}`,
+                familyKey: familyKey,
+                name: family.map(( word ) => capitalize( word ) ).join(' '),
+                models: [],
+            };
+            providerItem.families.push( familyItem );
+        }
+        familyItem.models.push( model );
     }
 
-    // 複数のプロバイダーのモデルが並ぶ場合は、グループ名にプロバイダーも入れて区別できるようにする
-    const multiProvider = new Set( groups.map(( group ) => group.provider ) ).size > 1;
-    for ( const group of groups ) {
-        const words = ( multiProvider )? [ group.provider, ...group.family ]: group.family;
-        group.name = ( group.family.length )
-            ? words.filter(( word ) => word ).map(( word ) => word.charAt(0).toUpperCase() + word.slice(1) ).join(' ')
-            : getMessage.FTE14215;
+    for ( const providerItem of providers ) {
+        // 表示名にリージョンとバージョンが含まれるため、名称順に並べるとリージョン・バージョンごとに並ぶ
+        providerItem.models.sort(( a, b ) => collator.compare( a.name, b.name ) );
+
+        const children = [];
+        for ( const familyItem of providerItem.families ) {
+            familyItem.models.sort(( a, b ) => collator.compare( a.name, b.name ) );
+            if ( familyItem.familyKey && familyItem.models.length > 1 ) {
+                children.push({ name: familyItem.name, key: familyItem.key, models: familyItem.models });
+            } else {
+                for ( const model of familyItem.models ) children.push({ name: model.name, model: model });
+            }
+        }
+        // グループとモデルを、表示名の順に並べる
+        providerItem.children = children.sort(( a, b ) => collator.compare( a.name, b.name ) );
+        delete providerItem.families;
     }
 
-    // 表示名にリージョンとバージョンが含まれるため、名称順に並べるとリージョン・バージョンごとに並ぶ
-    const collator = new Intl.Collator('ja', { numeric: true });
-    for ( const group of groups ) {
-        group.models.sort(( a, b ) => collator.compare( a.name, b.name ) );
-    }
-    return groups.sort(( a, b ) => {
-        // 系統がわからないモデルのグループは最後にする
+    // 先頭に並べるプロバイダー（modelProviderFirstの順）を先にし、残りは名称の昇順にする
+    const firstOrder = ( item ) => {
+        const index = this.modelProviderFirst.indexOf( item.key );
+        return ( index >= 0 )? index: this.modelProviderFirst.length;
+    };
+    return providers.sort(( a, b ) => {
+        // プロバイダーがわからないモデルは最後にする
         if ( !a.key ) return 1;
         if ( !b.key ) return -1;
-        return collator.compare( a.name, b.name );
+        return ( firstOrder( a ) - firstOrder( b ) ) || collator.compare( a.name, b.name );
     });
 }
 // モデルIDから系統を取り出す（例：global.anthropic.claude-opus-5 → anthropic ＋ claude opus）
 getModelFamily( modelId ) {
     // 推論プロファイルIDは <リージョン>.<プロバイダー>.<モデル名> の形式で、リージョンが付かないモデルIDもある
+    // モデル名にドットを含むモデル（例：global.openai.gpt-5.4）があるため、既知のプロバイダー名を探して分ける
+    // （既知のプロバイダー名が無い場合は、最後のドットで分ける。API側のsplit_model_idと同じ規則）
     const parts = String( modelId ?? '').split('.');
-    const provider = ( parts.length >= 2 )? parts[ parts.length - 2 ]: '';
+    const providerIndex = parts.slice( 0, -1 ).findIndex(( part ) => this.modelProviders.includes( part ) );
 
-    // バージョン（5・4-5・v2）や日付（20241022）は系統の違いではないため、名前から取り除く
-    const family = ( parts[ parts.length - 1 ] ?? '').replace(/:.*$/, '').split(/[-_]/)
+    let provider = '', modelName = parts[0] ?? '';
+    if ( providerIndex >= 0 ) {
+        provider = parts[ providerIndex ];
+        modelName = parts.slice( providerIndex + 1 ).join('.');
+    } else if ( parts.length >= 2 ) {
+        provider = parts[ parts.length - 2 ];
+        modelName = parts[ parts.length - 1 ];
+    }
+
+    // バージョン（5・4-5・6.3・v2）や日付（20241022）は系統の違いではないため、名前から取り除く
+    const family = modelName.replace(/:.*$/, '').split(/[-_]/)
         .filter(( word ) => word && !/^\d/.test( word ) && !/^v\d+$/.test( word ) );
 
     return { provider: provider, family: family };
