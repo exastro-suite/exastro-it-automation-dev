@@ -1603,6 +1603,16 @@ export function messageid_ja() {
         'FTE14475': 'すべて',
         'FTE14476': function( count ){ return `${count}件`},
 
+        // MCP Gateway oauth2連携(mcp_oauth2_start.html / mcp_oauth2_callback.html)
+        'FTE14477': '認可画面へ移動しています…',
+        'FTE14478': 'target_nameまたはredirect_uriが指定されていません。',
+        'FTE14479': '認可URLの取得に失敗しました。',
+        'FTE14480': '認可結果を確認しています…',
+        'FTE14481': 'パラメーターが不足しています。',
+        'FTE14482': '認可の完了処理に失敗しました。',
+        'FTE14483': '認可が完了しました。',
+        'FTE14484': '下のボタンを押してこの画面を閉じてください。',
+
         //gemini
         'FTE14101': 'API KEY',
         'FTE14102': 'モデル選択',
