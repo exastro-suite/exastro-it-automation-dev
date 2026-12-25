@@ -1597,6 +1597,16 @@ export function messageid_en() {
         'FTE14475': 'All',
         'FTE14476': function( count ){ return `${count}`},
 
+        // MCP Gateway oauth2 integration (mcp_oauth2_start.html / mcp_oauth2_callback.html)
+        'FTE14477': 'Redirecting to the authorization page…',
+        'FTE14478': 'target_name or redirect_uri is not specified.',
+        'FTE14479': 'Failed to obtain the authorization URL.',
+        'FTE14480': 'Checking the authorization result…',
+        'FTE14481': 'Required parameters are missing.',
+        'FTE14482': 'Failed to complete the authorization process.',
+        'FTE14483': 'Authorization is complete.',
+        'FTE14484': 'Press the button below to close this screen.',
+
         //gemini
         'FTE14101': 'API KEY',
         'FTE14102': 'Model Selection',
